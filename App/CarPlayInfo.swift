@@ -29,8 +29,18 @@ enum CarPlayInfo {
         let drawn = config.viewArea.rect(width: config.width, height: config.height)
         let area: [String: Any] = ["widthPixels": drawn.width, "heightPixels": drawn.height,
                                    "originXPixels": drawn.x, "originYPixels": drawn.y]
-        var view = area; var safe = area; safe["drawUIOutsideSafeArea"] = true; view["safeArea"] = safe
-        let widthPhysical = config.widthPhysicalMM
+        var view = area; var safe = area
+        if config.motorcycleProfile == .cfmoto450CLC, config.viewArea.isFull {
+            // 450CL-C 圆形仪表：地图全圆铺满，safeArea 内缩避开顶部车速与底部档位/油量栏。
+            let safeRect = DisplayViewArea(left: 32, right: 32, top: 92, bottom: 80)
+                .rect(width: config.width, height: config.height)
+            safe = ["widthPixels": safeRect.width, "heightPixels": safeRect.height,
+                    "originXPixels": safeRect.x, "originYPixels": safeRect.y]
+        }
+        safe["drawUIOutsideSafeArea"] = true; view["safeArea"] = safe
+        let widthPhysical = config.motorcycleProfile == .cfmoto450CLC
+            ? min(config.widthPhysicalMM, 125)
+            : config.widthPhysicalMM
         let heightPhysical = max(1, Int((Double(widthPhysical) * Double(config.height) / Double(config.width)).rounded()))
         let display: [String: Any] = ["uuid": displayID, "type": 110, "maxFPS": sanitizedFPS(config.maxFPS),
             "widthPixels": config.width, "heightPixels": config.height,
