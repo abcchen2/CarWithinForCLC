@@ -79,6 +79,7 @@ final class PxcConnection: @unchecked Sendable {
     private var videoGeneration = 0
     /// 10922 上收到 0x00020000 的那条连接（P2C 主动推送通道）。
     private var p2cChannel: TailingSocket?
+    private var heartbeatTimer: DispatchSourceTimer?
     private var pendingSwitchFront = false
     private var configured = false
     private var mediaStarted = false
@@ -407,15 +408,21 @@ final class PxcConnection: @unchecked Sendable {
             if variant.usesWakeProbe { log("\(dashboard) 主控制通道握手 0x00010000 → 0x00010001") }
         case Command.channelData:
             try reply(socket, request, payload: Data())
-            guard variant == .ns125la else { break }
-            // 收到 0x00020000 的这条 10922 连接就是 P2C 主动推送通道。
-            condition.lock()
-            p2cChannel = socket
-            let pending = pendingSwitchFront
-            pendingSwitchFront = false
-            condition.unlock()
-            log("\(dashboard) P2C 通道就绪（0x00020000）")
-            if pending { try sendSwitchFront(socket) }
+            if variant == .ns125la {
+                // 收到 0x00020000 的这条 10922 连接就是 P2C 主动推送通道。
+                condition.lock()
+                p2cChannel = socket
+                let pending = pendingSwitchFront
+                pendingSwitchFront = false
+                condition.unlock()
+                log("\(dashboard) P2C 通道就绪（0x00020000）")
+                if pending { try sendSwitchFront(socket) }
+            } else if variant == .standard || variant == .cfmoto450CLC {
+                condition.lock()
+                p2cChannel = socket
+                condition.unlock()
+                try startReverseChannel(socket)
+            }
         case Command.clientInfo:
             try clientInfo(socket, request)
         case Command.querySpeed:
@@ -438,6 +445,8 @@ final class PxcConnection: @unchecked Sendable {
             try reply(socket, request, payload: try Self.queryTimeReply())
         case Command.heartbeat:
             try reply(socket, request, payload: Data())
+        case 0x20021, 0x20031, 0x204c1, 0x20491, 0x20051, 0x20591, 0x205a1, 0x70000001:
+            break
         case Command.phoneCapabilities where variant.usesWakeProbe,
              Command.queryStatus where variant.usesWakeProbe,
              Command.queryWeather where variant.usesWakeProbe:
@@ -582,6 +591,48 @@ final class PxcConnection: @unchecked Sendable {
     private func sendSwitchFront(_ socket: TailingSocket) throws {
         try socket.write(TailingProtocol.control(Command.switchFront, payload: Data()))
         log("\(dashboard) → 已发 0x000201d0 SWITCH_FRONT")
+    }
+
+    /// 春风/MotoPlay：收到 0x00020000 后发送反向控制初始化状态，并每 2 秒发 0x70000000 保活，防止仪表 7 秒看门狗断流。
+    private func startReverseChannel(_ socket: TailingSocket) throws {
+        try socket.write(TailingProtocol.control(0x204c0, identifier: 1, payload: try TailingProtocol.json(["state": 0, "msg": ""])))
+        try socket.write(TailingProtocol.control(0x20020, identifier: 2, payload: try TailingProtocol.json(phone.display(mode: 2))))
+        try socket.write(TailingProtocol.control(0x20030, identifier: 3, payload: try TailingProtocol.json(phone.display(mode: 1))))
+        try socket.write(TailingProtocol.control(0x20050, identifier: 4))
+        try socket.write(TailingProtocol.control(0x205a0, identifier: 5, payload: try TailingProtocol.json(["isMaskVisible": false])))
+        try socket.write(TailingProtocol.control(0x20590, identifier: 6, payload: try TailingProtocol.json(["control": 1])))
+        startHeartbeat(socket)
+        log("\(dashboard) P2C 通道已就绪，已发送初始化状态并启动 2 秒心跳保活")
+    }
+
+    private func startHeartbeat(_ socket: TailingSocket) {
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "CarWithin.pxc.heartbeat"))
+        var identifier: UInt32 = 7
+        timer.schedule(deadline: .now() + 2, repeating: 2)
+        timer.setEventHandler { [weak self, weak socket] in
+            guard let self, let socket else { return }
+            self.condition.lock()
+            let stillCurrent = !self.closed && self.p2cChannel === socket
+            self.condition.unlock()
+            guard stillCurrent else { return }
+            do {
+                try socket.write(TailingProtocol.control(Command.heartbeat, identifier: identifier))
+                identifier &+= 1
+            } catch {
+                self.condition.lock()
+                let active = !self.closed && self.p2cChannel === socket
+                self.condition.unlock()
+                if active { self.fail(TailingError.channel("发送会话保活", error)) }
+            }
+        }
+        condition.lock()
+        let previous = heartbeatTimer
+        let stopped = closed || p2cChannel !== socket
+        heartbeatTimer = stopped ? nil : timer
+        timer.resume()
+        if stopped { timer.cancel() }
+        condition.unlock()
+        previous?.cancel()
     }
 
     private func reply(_ socket: TailingSocket, _ request: TailingProtocol.Control, payload: Data) throws {
@@ -755,10 +806,13 @@ final class PxcConnection: @unchecked Sendable {
         closed = true
         p2cChannel = nil
         pendingSwitchFront = false
+        let timer = heartbeatTimer
+        heartbeatTimer = nil
         let sockets = resources
         resources.removeAll()
         condition.broadcast()
         condition.unlock()
+        timer?.cancel()
         sockets.forEach { $0.close() }
     }
 }
