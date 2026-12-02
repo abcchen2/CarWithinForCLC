@@ -1,0 +1,44 @@
+name: Build Unsigned iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run unit and protocol tests
+        run: bash Tools/test.sh
+
+      - name: Generate Xcode project
+        env:
+          TDS_BUNDLE_IDENTIFIER: com.hanlinzhou.SameDeviceCarPlayPoC
+        run: python3 Tools/generate_project.py
+
+      - name: Build unsigned arm64 Release app
+        run: |
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -configuration Release -sdk iphoneos \
+            PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
+            CODE_SIGNING_ALLOWED=NO \
+            -derivedDataPath build/source
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/source/Build/Products/Release-iphoneos/TDSCarKit.app build/ipa/Payload/
+          (cd build/ipa && zip -qry CarWithin-unsigned.ipa Payload)
+          ls -lh build/ipa/CarWithin-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-unsigned-ipa
+          path: build/ipa/CarWithin-unsigned.ipa
+          retention-days: 14

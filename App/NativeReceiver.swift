@@ -189,7 +189,8 @@ final class NativeReceiver {
                             self.fail("NS150LA 仪表持续连接失败超过 3 分钟，已停止 CarPlay")
                         }
                     } : nil
-                    self.motorcyclePXC.start(localAddress: configuration.address, targetAddress: address, phone: phone,
+                    let target = address.isEmpty ? (PxcConnection.gateway(for: configuration.address) ?? profile.defaultAddress) : address
+                    self.motorcyclePXC.start(localAddress: configuration.address, targetAddress: target, phone: phone,
                         profile: profile.pxcProfile, onState: state, onLog: log, requestKeyframe: keyframe, onGiveUp: onGiveUp)
                 } else if profile.transport == .kove450RRH264 {
                     // Connect this push sender only when an authenticated video source exists.

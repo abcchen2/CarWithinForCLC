@@ -178,6 +178,7 @@ final class CfmotoOutput {
                         onLog("\(profile.label)协商尺寸 \(size.width)×\(size.height)@\(size.fps)，编码 \(effectiveFps) FPS / \(String(format: "%.1f", Double(effectiveBitrate) / 1_000_000)) Mbit/s")
                         report("仪表已连接，等待 CarPlay 画面…")
                         var first = true
+                        var lastVideoGeneration = conn.currentVideoGeneration
                         var nextFrame = ProcessInfo.processInfo.systemUptime
                         let respondsToEveryPull = profile.pxcVariant.respondsToEveryPull
                         let waivablePullDelay = profile.pxcVariant == .ns150gx25
@@ -211,9 +212,11 @@ final class CfmotoOutput {
                                 nextFrame = ProcessInfo.processInfo.systemUptime + interval
                             }
                             guard active else { break }
+                            let videoGeneration = conn.currentVideoGeneration
+                            let needsKeyframe = first || videoGeneration != lastVideoGeneration
                             let result = queue.sync { () -> H264EncodedFrame? in
                                 guard active, let image = latest else { return nil }
-                                return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: first)
+                                return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: needsKeyframe)
                             }
                             guard let result else {
                                 if respondsToEveryPull { try conn.sendEmptyFrame(); continue }
@@ -231,12 +234,14 @@ final class CfmotoOutput {
                                 try conn.sendH264(recovered.data, keyframe: recovered.isKeyframe)
                                 retryAttempt = 0; disconnectedSince = nil
                                 first = false
+                                lastVideoGeneration = videoGeneration
                                 report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
                                 continue
                             }
                             try conn.sendH264(result.data, keyframe: result.isKeyframe)
                             retryAttempt = 0; disconnectedSince = nil
                             first = false
+                            lastVideoGeneration = videoGeneration
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
                         }
                     } catch {
