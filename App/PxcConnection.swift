@@ -417,7 +417,8 @@ final class PxcConnection: @unchecked Sendable {
                 condition.unlock()
                 log("\(dashboard) P2C 通道就绪（0x00020000）")
                 if pending { try sendSwitchFront(socket) }
-            } else if variant == .standard || variant == .cfmoto450CLC {
+            } else if variant == .cfmoto450CLC {
+                // 仅 450CL-C 实车验证过反向通道初始化与 2 秒保活；其它春风车型保持上游行为。
                 condition.lock()
                 p2cChannel = socket
                 condition.unlock()
@@ -451,17 +452,17 @@ final class PxcConnection: @unchecked Sendable {
              Command.queryStatus where variant.usesWakeProbe,
              Command.queryWeather where variant.usesWakeProbe:
             try reply(socket, request, payload: Data())
-        case Command.updateNotice where variant.usesWakeProbe || variant == .standard || variant == .cfmoto450CLC:
+        case Command.updateNotice where variant.usesWakeProbe || variant == .cfmoto450CLC:
             // Match the instrument's empty acknowledgement without opening an update session.
             try reply(socket, request, payload: Data())
             log("\(dashboard) 收到 0x000104a0，已回复空确认 0x000104a1")
-        case Command.queryTime where variant.usesWakeProbe || variant == .standard || variant == .cfmoto450CLC:
+        case Command.queryTime where variant.usesWakeProbe || variant == .cfmoto450CLC:
             try reply(socket, request, payload: Self.timePayload())
             if !variant.usesWakeProbe { log("\(dashboard) 仪表请求同步时间 → 已回 0x00010451") }
         default:
             log(String(format: "\(dashboard) 控制通道未命名命令 0x%08x（%d 字节）",
                        request.command, request.payload.count))
-            if (variant == .standard || variant == .cfmoto450CLC || variant == .ns125la || variant == .ns150gx25 || variant == .qj600RS || variant == .yilianTravel), Self.needsGenericAck(request.command) {
+            if (variant == .cfmoto450CLC || variant == .ns125la || variant == .ns150gx25 || variant == .qj600RS || variant == .yilianTravel), Self.needsGenericAck(request.command) {
                 try reply(socket, request, payload: Data())
                 log(String(format: "\(dashboard) → 已回 0x%08x", request.command &+ 1))
             }
@@ -636,7 +637,9 @@ final class PxcConnection: @unchecked Sendable {
     }
 
     private func reply(_ socket: TailingSocket, _ request: TailingProtocol.Control, payload: Data) throws {
-        try socket.write(TailingProtocol.control(request.command &+ 1, identifier: request.identifier, payload: payload))
+        // 上游实测：只有 NS150GX（25 款）回显请求标识，其它 PXC 仪表一律回 0；450CL-C 抓包同样需要回显。
+        let identifier = variant == .ns150gx25 || variant == .cfmoto450CLC ? request.identifier : 0
+        try socket.write(TailingProtocol.control(request.command &+ 1, identifier: identifier, payload: payload))
     }
 
     static func timePayload(now: Date = Date(), timeZone: TimeZone = .current) throws -> Data {
