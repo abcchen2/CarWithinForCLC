@@ -1,14 +1,40 @@
-name: Build Unsigned iOS IPA
+name: Build IPA
 
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: 'Bundle ID（留空用默认 com.hanlinzhou.SameDeviceCarPlayPoC）'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
 
 jobs:
-  build-ipa:
+  build:
+    name: Build unsigned + optional signed IPA
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      # MFi 配件身份（必需，否则 App 内「启动 CarPlay」按钮是灰的）
+      MFI_CERT_P7B_B64: ${{ secrets.MFI_CERT_P7B_B64 }}
+      MFI_LEAF_CER_B64: ${{ secrets.MFI_LEAF_CER_B64 }}
+      MFI_PRIVATE_X963_B64: ${{ secrets.MFI_PRIVATE_X963_B64 }}
+      # 付费开发者账号签名材料（都配齐才会产出签名 IPA）
+      IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
+      IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+      IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+      IOS_PROFILE_NAME: ${{ secrets.IOS_PROFILE_NAME }}
+      IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+      IOS_BUNDLE_ID: ${{ secrets.IOS_BUNDLE_ID }}
+      IOS_CODE_SIGN_IDENTITY: ${{ secrets.IOS_CODE_SIGN_IDENTITY }}
+      IOS_WIFI_ENTITLEMENT: ${{ secrets.IOS_WIFI_ENTITLEMENT }}
+      BUNDLE_ID_INPUT: ${{ inputs.bundle_id }}
+      HAS_SIGNING: ${{ secrets.IOS_P12_BASE64 != '' && secrets.IOS_PROFILE_BASE64 != '' && secrets.IOS_TEAM_ID != '' }}
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -16,11 +42,14 @@ jobs:
       - name: Run unit and protocol tests
         run: bash Tools/test.sh
 
+      - name: Read version from Info.plist
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' App/Info.plist)
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' App/Info.plist)
+          echo "IPA_TAG=${VERSION}-${BUILD}" >> "$GITHUB_ENV"
+          echo "版本 ${VERSION}（构建 ${BUILD}）"
+
       - name: Stage MFi identity from Secrets
-        env:
-          MFI_CERT_P7B_B64: ${{ secrets.MFI_CERT_P7B_B64 }}
-          MFI_LEAF_CER_B64: ${{ secrets.MFI_LEAF_CER_B64 }}
-          MFI_PRIVATE_X963_B64: ${{ secrets.MFI_PRIVATE_X963_B64 }}
         run: |
           if [ -n "$MFI_CERT_P7B_B64" ] && [ -n "$MFI_LEAF_CER_B64" ] && [ -n "$MFI_PRIVATE_X963_B64" ]; then
             mkdir -p App/BundledIdentity
@@ -30,21 +59,22 @@ jobs:
             test -s App/BundledIdentity/certificate.p7b
             test -s App/BundledIdentity/leaf.cer
             test -s App/BundledIdentity/private.x963
-            echo "Staged MFi identity into App/BundledIdentity"
+            echo "已注入 MFi 身份到 App/BundledIdentity"
           else
-            echo "MFi identity secrets not configured; building without bundled identity"
+            echo "::warning::未配置 MFI_*_B64 三个 Secret，产出的包无法建立本机 CarPlay 会话（启动按钮为灰）"
           fi
 
       - name: Generate Xcode project
-        env:
-          TDS_BUNDLE_IDENTIFIER: com.hanlinzhou.SameDeviceCarPlayPoC
-        run: python3 Tools/generate_project.py
+        run: |
+          BUNDLE_ID="${BUNDLE_ID_INPUT:-com.hanlinzhou.SameDeviceCarPlayPoC}"
+          echo "BUNDLE_ID=$BUNDLE_ID" >> "$GITHUB_ENV"
+          TDS_BUNDLE_IDENTIFIER="$BUNDLE_ID" python3 Tools/generate_project.py
 
       - name: Build unsigned arm64 Release app
         run: |
           xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
             -configuration Release -sdk iphoneos \
-            PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
             CODE_SIGNING_ALLOWED=NO \
             -derivedDataPath build/source
 
@@ -52,12 +82,77 @@ jobs:
         run: |
           mkdir -p build/ipa/Payload
           cp -R build/source/Build/Products/Release-iphoneos/TDSCarKit.app build/ipa/Payload/
-          (cd build/ipa && zip -qry CarWithin-unsigned.ipa Payload)
-          ls -lh build/ipa/CarWithin-unsigned.ipa
+          (cd build/ipa && zip -qry "CarWithin-${IPA_TAG}-unsigned.ipa" Payload)
+          ls -lh build/ipa/*.ipa
 
-      - name: Upload IPA artifact
+      - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: CarWithin-unsigned-ipa
-          path: build/ipa/CarWithin-unsigned.ipa
+          name: CarWithin-${{ env.IPA_TAG }}-unsigned
+          path: build/ipa/*.ipa
           retention-days: 14
+          if-no-files-found: error
+
+      # ---------- 以下仅在配齐签名 Secrets 时执行 ----------
+      - name: Import signing certificate
+        if: env.HAS_SIGNING == 'true'
+        run: |
+          echo "$IOS_P12_BASE64" | tr -d '\r\n ' | base64 --decode > /tmp/signing.p12
+          security create-keychain -p ci ci.keychain
+          security default-keychain -s ci.keychain
+          security unlock-keychain -p ci ci.keychain
+          security set-keychain-settings -lut 21600 ci.keychain
+          security import /tmp/signing.p12 -P "$IOS_P12_PASSWORD" -A -t cert -f pkcs12 -k ci.keychain
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ci ci.keychain
+          security list-keychains -d user
+          rm -f /tmp/signing.p12
+
+      - name: Install provisioning profile
+        if: env.HAS_SIGNING == 'true'
+        run: |
+          echo "$IOS_PROFILE_BASE64" | tr -d '\r\n ' | base64 --decode > /tmp/profile.mobileprovision
+          UUID=$(security cms -D -i /tmp/profile.mobileprovision | plutil -extract UUID raw -)
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp /tmp/profile.mobileprovision "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
+          echo "描述文件 UUID：$UUID"
+          rm -f /tmp/profile.mobileprovision
+
+      - name: Build signed arm64 Release app
+        if: env.HAS_SIGNING == 'true'
+        run: |
+          SIGN_BUNDLE_ID="${IOS_BUNDLE_ID:-$BUNDLE_ID}"
+          IDENTITY="${IOS_CODE_SIGN_IDENTITY:-Apple Distribution}"
+          EXTRA=""
+          if [ "$IOS_WIFI_ENTITLEMENT" = "true" ]; then
+            # 描述文件含 Access WiFi Information 能力时才可开启
+            EXTRA="TDS_WIFI_ENTITLEMENTS=App/TDSCarKit.entitlements TDS_WIFI_NAME_DETECTION=YES"
+          fi
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build/signed \
+            PRODUCT_BUNDLE_IDENTIFIER="$SIGN_BUNDLE_ID" \
+            DEVELOPMENT_TEAM="$IOS_TEAM_ID" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="$IDENTITY" \
+            PROVISIONING_PROFILE_SPECIFIER="$IOS_PROFILE_NAME" \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES \
+            $EXTRA
+
+      - name: Package and verify signed IPA
+        if: env.HAS_SIGNING == 'true'
+        run: |
+          APP="build/signed/Build/Products/Release-iphoneos/TDSCarKit.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          mkdir -p build/signed-ipa/Payload
+          cp -R "$APP" build/signed-ipa/Payload/
+          (cd build/signed-ipa && zip -qry "CarWithin-${IPA_TAG}-signed.ipa" Payload)
+          ls -lh build/signed-ipa/*.ipa
+
+      - name: Upload signed IPA
+        if: env.HAS_SIGNING == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-${{ env.IPA_TAG }}-signed
+          path: build/signed-ipa/*.ipa
+          retention-days: 14
+          if-no-files-found: error
