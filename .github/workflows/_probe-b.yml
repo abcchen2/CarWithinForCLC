@@ -1,0 +1,10 @@
+name: Probe B
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    env:
+      MFI_CERT_P7B_B64: ${{ secrets.MFI_CERT_P7B_B64 }}
+    steps:
+      - run: echo "probe B secret length ${#MFI_CERT_P7B_B64}"
