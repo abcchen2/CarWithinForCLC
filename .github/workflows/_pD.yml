@@ -1,0 +1,10 @@
+name: P-D-undefined-secret
+on:
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "len ${#NOT_DEFINED_SECRET}"
+        env:
+          NOT_DEFINED_SECRET: ${{ secrets.NOT_DEFINED_SECRET }}
