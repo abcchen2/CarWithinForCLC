@@ -13,23 +13,6 @@ jobs:
     name: Build unsigned + optional signed IPA
     runs-on: macos-15-intel
     timeout-minutes: 60
-    env:
-      # MFi 配件身份（必需，否则 App 内「启动 CarPlay」按钮是灰的）
-      MFI_CERT_P7B_B64: ${{ secrets.MFI_CERT_P7B_B64 }}
-      MFI_LEAF_CER_B64: ${{ secrets.MFI_LEAF_CER_B64 }}
-      MFI_PRIVATE_X963_B64: ${{ secrets.MFI_PRIVATE_X963_B64 }}
-      # 付费开发者账号签名材料（都配齐才会产出签名 IPA）
-      IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
-      IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
-      IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
-      IOS_PROFILE_NAME: ${{ secrets.IOS_PROFILE_NAME }}
-      IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
-      IOS_BUNDLE_ID: ${{ secrets.IOS_BUNDLE_ID }}
-      IOS_CODE_SIGN_IDENTITY: ${{ secrets.IOS_CODE_SIGN_IDENTITY }}
-      IOS_WIFI_ENTITLEMENT: ${{ secrets.IOS_WIFI_ENTITLEMENT }}
-      BUNDLE_ID_INPUT: ${{ github.event.inputs.bundle_id }}
-      HAS_SIGNING: ${{ secrets.IOS_P12_BASE64 != '' && secrets.IOS_PROFILE_BASE64 != '' && secrets.IOS_TEAM_ID != '' }}
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -44,7 +27,12 @@ jobs:
           echo "IPA_TAG=${VERSION}-${BUILD}" >> "$GITHUB_ENV"
           echo "版本 ${VERSION}（构建 ${BUILD}）"
 
+      # 注意：secrets 只能写在 step 级 env。写在 job 级 env 会让整个工作流 startup_failure。
       - name: Stage MFi identity from Secrets
+        env:
+          MFI_CERT_P7B_B64: ${{ secrets.MFI_CERT_P7B_B64 }}
+          MFI_LEAF_CER_B64: ${{ secrets.MFI_LEAF_CER_B64 }}
+          MFI_PRIVATE_X963_B64: ${{ secrets.MFI_PRIVATE_X963_B64 }}
         run: |
           if [ -n "$MFI_CERT_P7B_B64" ] && [ -n "$MFI_LEAF_CER_B64" ] && [ -n "$MFI_PRIVATE_X963_B64" ]; then
             mkdir -p App/BundledIdentity
@@ -60,8 +48,10 @@ jobs:
           fi
 
       - name: Generate Xcode project
+        env:
+          IOS_BUNDLE_ID: ${{ secrets.IOS_BUNDLE_ID }}
         run: |
-          BUNDLE_ID="${BUNDLE_ID_INPUT:-com.hanlinzhou.SameDeviceCarPlayPoC}"
+          BUNDLE_ID="${IOS_BUNDLE_ID:-com.hanlinzhou.SameDeviceCarPlayPoC}"
           echo "BUNDLE_ID=$BUNDLE_ID" >> "$GITHUB_ENV"
           TDS_BUNDLE_IDENTIFIER="$BUNDLE_ID" python3 Tools/generate_project.py
 
@@ -88,10 +78,24 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-      # ---------- 以下仅在配齐签名 Secrets 时执行 ----------
-      - name: Import signing certificate
-        if: env.HAS_SIGNING == 'true'
+      # ---------- 签名部分：secrets 齐全才继续，否则本步直接收工 ----------
+      - name: Prepare signing (certificate + provisioning profile)
+        id: sign
+        env:
+          IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
+          IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+          IOS_PROFILE_NAME: ${{ secrets.IOS_PROFILE_NAME }}
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          IOS_BUNDLE_ID: ${{ secrets.IOS_BUNDLE_ID }}
+          IOS_CODE_SIGN_IDENTITY: ${{ secrets.IOS_CODE_SIGN_IDENTITY }}
+          IOS_WIFI_ENTITLEMENT: ${{ secrets.IOS_WIFI_ENTITLEMENT }}
         run: |
+          if [ -z "$IOS_P12_BASE64" ] || [ -z "$IOS_PROFILE_BASE64" ] || [ -z "$IOS_TEAM_ID" ] || [ -z "$IOS_PROFILE_NAME" ]; then
+            echo "::notice::未配置签名 Secrets（IOS_P12_BASE64 / IOS_PROFILE_BASE64 / IOS_PROFILE_NAME / IOS_TEAM_ID），跳过签名 IPA"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "$IOS_P12_BASE64" | tr -d '\r\n ' | base64 --decode > /tmp/signing.p12
           security create-keychain -p ci ci.keychain
           security default-keychain -s ci.keychain
@@ -102,9 +106,6 @@ jobs:
           security list-keychains -d user
           rm -f /tmp/signing.p12
 
-      - name: Install provisioning profile
-        if: env.HAS_SIGNING == 'true'
-        run: |
           echo "$IOS_PROFILE_BASE64" | tr -d '\r\n ' | base64 --decode > /tmp/profile.mobileprovision
           UUID=$(security cms -D -i /tmp/profile.mobileprovision | plutil -extract UUID raw -)
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
@@ -112,29 +113,36 @@ jobs:
           echo "描述文件 UUID：$UUID"
           rm -f /tmp/profile.mobileprovision
 
-      - name: Build signed arm64 Release app
-        if: env.HAS_SIGNING == 'true'
-        run: |
-          SIGN_BUNDLE_ID="${IOS_BUNDLE_ID:-$BUNDLE_ID}"
-          IDENTITY="${IOS_CODE_SIGN_IDENTITY:-Apple Distribution}"
-          EXTRA=""
+          {
+            echo "SIGN_BUNDLE_ID=${IOS_BUNDLE_ID:-$BUNDLE_ID}"
+            echo "SIGN_IDENTITY=${IOS_CODE_SIGN_IDENTITY:-Apple Distribution}"
+            echo "SIGN_PROFILE=$IOS_PROFILE_NAME"
+            echo "SIGN_TEAM=$IOS_TEAM_ID"
+          } >> "$GITHUB_ENV"
+
           if [ "$IOS_WIFI_ENTITLEMENT" = "true" ]; then
-            # 描述文件含 Access WiFi Information 能力时才可开启
-            EXTRA="TDS_WIFI_ENTITLEMENTS=App/TDSCarKit.entitlements TDS_WIFI_NAME_DETECTION=YES"
+            echo "SIGN_EXTRA=TDS_WIFI_ENTITLEMENTS=App/TDSCarKit.entitlements TDS_WIFI_NAME_DETECTION=YES" >> "$GITHUB_ENV"
+          else
+            echo "SIGN_EXTRA=" >> "$GITHUB_ENV"
           fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build signed arm64 Release app
+        if: steps.sign.outputs.enabled == 'true'
+        run: |
           xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
             -configuration Release -sdk iphoneos \
             -derivedDataPath build/signed \
             PRODUCT_BUNDLE_IDENTIFIER="$SIGN_BUNDLE_ID" \
-            DEVELOPMENT_TEAM="$IOS_TEAM_ID" \
+            DEVELOPMENT_TEAM="$SIGN_TEAM" \
             CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="$IDENTITY" \
-            PROVISIONING_PROFILE_SPECIFIER="$IOS_PROFILE_NAME" \
+            CODE_SIGN_IDENTITY="$SIGN_IDENTITY" \
+            PROVISIONING_PROFILE_SPECIFIER="$SIGN_PROFILE" \
             CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES \
-            $EXTRA
+            $SIGN_EXTRA
 
       - name: Package and verify signed IPA
-        if: env.HAS_SIGNING == 'true'
+        if: steps.sign.outputs.enabled == 'true'
         run: |
           APP="build/signed/Build/Products/Release-iphoneos/TDSCarKit.app"
           codesign --verify --deep --strict --verbose=2 "$APP"
@@ -144,7 +152,7 @@ jobs:
           ls -lh build/signed-ipa/*.ipa
 
       - name: Upload signed IPA
-        if: env.HAS_SIGNING == 'true'
+        if: steps.sign.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: CarWithin-${{ env.IPA_TAG }}-signed
