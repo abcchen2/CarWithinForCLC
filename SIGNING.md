@@ -29,9 +29,11 @@ git push -u origin main
 
 `Settings → Secrets and variables → Actions → New repository secret`，添加：
 
-- `MFI_CERT_P7B_B64`
-- `MFI_LEAF_CER_B64`
-- `MFI_PRIVATE_X963_B64`
+- `IDENTITY_P7B_B64`（certificate.p7b）
+- `IDENTITY_LEAF_B64`（leaf.cer）
+- `IDENTITY_KEY_B64`（private.x963）
+
+> 不要再用旧名字 `MFI_CERT_P7B_B64` / `MFI_LEAF_CER_B64` / `MFI_PRIVATE_X963_B64`：工作流一引用前两个就会 startup_failure，已存在的请删除。
 
 取值用脚本打印（身份文件已提取到 `App/BundledIdentity/`，该目录被 `.gitignore` 忽略，不会提交）：
 

@@ -21,6 +21,14 @@ FILES = ("certificate.p7b", "leaf.cer", "private.x963")
 BUNDLE_PREFIX = "Payload/TDSCarKit.app/"
 
 
+# 与 .github/workflows/build-ipa.yml 中引用的 Secret 名保持一致。
+SECRET_NAMES = {
+    "certificate.p7b": "IDENTITY_P7B_B64",
+    "leaf.cer": "IDENTITY_LEAF_B64",
+    "private.x963": "IDENTITY_KEY_B64",
+}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("ipa", help="官方未签名 IPA 路径")
@@ -50,7 +58,7 @@ def main() -> int:
     if args.secrets:
         print("\n=== 复制到 GitHub Secrets（Settings → Secrets and variables → Actions）===")
         for name in FILES:
-            secret = "MFI_" + name.upper().replace(".", "_").replace("-", "_") + "_B64"
+            secret = SECRET_NAMES[name]
             encoded = base64.b64encode((out / name).read_bytes()).decode()
             print(f"\n{secret}=\n{encoded}")
         print("\n注意：不要把身份文件提交到公开仓库，只走 Secrets。")

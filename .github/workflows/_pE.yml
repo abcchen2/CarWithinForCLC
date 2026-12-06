@@ -1,8 +1,0 @@
-name: P-E-macos-intel
-on:
-  workflow_dispatch:
-jobs:
-  p:
-    runs-on: macos-15-intel
-    steps:
-      - run: echo "macos-15-intel ok"

@@ -28,11 +28,13 @@ jobs:
           echo "版本 ${VERSION}（构建 ${BUILD}）"
 
       # 注意：secrets 只能写在 step 级 env。写在 job 级 env 会让整个工作流 startup_failure。
+      # 旧 Secret 名 MFI_CERT_P7B_B64 / MFI_LEAF_CER_B64 一被引用就 startup_failure（探针已确认，与内容无关的名字正常），
+      # 因此改用 IDENTITY_*_B64 三个新名字；旧 Secret 请删除。
       - name: Stage MFi identity from Secrets
         env:
-          MFI_CERT_P7B_B64: ${{ secrets.MFI_CERT_P7B_B64 }}
-          MFI_LEAF_CER_B64: ${{ secrets.MFI_LEAF_CER_B64 }}
-          MFI_PRIVATE_X963_B64: ${{ secrets.MFI_PRIVATE_X963_B64 }}
+          MFI_CERT_P7B_B64: ${{ secrets.IDENTITY_P7B_B64 }}
+          MFI_LEAF_CER_B64: ${{ secrets.IDENTITY_LEAF_B64 }}
+          MFI_PRIVATE_X963_B64: ${{ secrets.IDENTITY_KEY_B64 }}
         run: |
           if [ -n "$MFI_CERT_P7B_B64" ] && [ -n "$MFI_LEAF_CER_B64" ] && [ -n "$MFI_PRIVATE_X963_B64" ]; then
             mkdir -p App/BundledIdentity
@@ -44,7 +46,7 @@ jobs:
             test -s App/BundledIdentity/private.x963
             echo "已注入 MFi 身份到 App/BundledIdentity"
           else
-            echo "::warning::未配置 MFI_*_B64 三个 Secret，产出的包无法建立本机 CarPlay 会话（启动按钮为灰）"
+            echo "::warning::未配置 IDENTITY_P7B_B64 / IDENTITY_LEAF_B64 / IDENTITY_KEY_B64 三个 Secret，产出的包无法建立本机 CarPlay 会话（启动按钮为灰）"
           fi
 
       - name: Generate Xcode project
