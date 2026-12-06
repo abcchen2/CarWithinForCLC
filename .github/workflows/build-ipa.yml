@@ -4,11 +4,6 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
-    inputs:
-      bundle_id:
-        description: 'Bundle ID（留空用默认 com.hanlinzhou.SameDeviceCarPlayPoC）'
-        required: false
-        default: ''
 
 permissions:
   contents: read
@@ -32,7 +27,7 @@ jobs:
       IOS_BUNDLE_ID: ${{ secrets.IOS_BUNDLE_ID }}
       IOS_CODE_SIGN_IDENTITY: ${{ secrets.IOS_CODE_SIGN_IDENTITY }}
       IOS_WIFI_ENTITLEMENT: ${{ secrets.IOS_WIFI_ENTITLEMENT }}
-      BUNDLE_ID_INPUT: ${{ inputs.bundle_id }}
+      BUNDLE_ID_INPUT: ${{ github.event.inputs.bundle_id }}
       HAS_SIGNING: ${{ secrets.IOS_P12_BASE64 != '' && secrets.IOS_PROFILE_BASE64 != '' && secrets.IOS_TEAM_ID != '' }}
 
     steps:
