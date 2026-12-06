@@ -1,0 +1,10 @@
+name: P-H-b64-secret
+on:
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "len=${#TEST_B64}"
+        env:
+          TEST_B64: ${{ secrets.TEST_B64 }}

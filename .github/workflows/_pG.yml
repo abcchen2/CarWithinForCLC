@@ -1,0 +1,10 @@
+name: P-G-simple-secret
+on:
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "v=$TEST_SIMPLE"
+        env:
+          TEST_SIMPLE: ${{ secrets.TEST_SIMPLE }}
