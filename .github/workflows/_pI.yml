@@ -1,0 +1,10 @@
+name: P-I-mfi-cert
+on:
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "len=${#V}"
+        env:
+          V: ${{ secrets.MFI_CERT_P7B_B64 }}

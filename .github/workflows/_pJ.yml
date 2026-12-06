@@ -1,0 +1,10 @@
+name: P-J-mfi-leaf
+on:
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "len=${#V}"
+        env:
+          V: ${{ secrets.MFI_LEAF_CER_B64 }}
