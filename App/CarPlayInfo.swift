@@ -31,15 +31,19 @@ enum CarPlayInfo {
                                    "originXPixels": drawn.x, "originYPixels": drawn.y]
         var view = area; var safe = area
         if config.motorcycleProfile == .cfmoto450CLC, config.viewArea.isFull {
-            // 450CL-C 圆形仪表：地图全圆铺满，safeArea 内缩避开顶部车速与底部档位/油量栏。
-            let safeRect = DisplayViewArea(left: 32, right: 32, top: 92, bottom: 80)
-                .rect(width: config.width, height: config.height)
-            safe = ["widthPixels": safeRect.width, "heightPixels": safeRect.height,
-                    "originXPixels": safeRect.x, "originYPixels": safeRect.y]
+            // 450CL-C 圆形仪表：壁纸全圆铺满，CarPlay 界面收进圆内的居中矩形，
+            // 上方让出车速栏、下方让出档位/边撑提示，左右让出圆弧，Dock 与卡片不再被圆边裁掉。
+            // 544×512 下约为 400×288 的界面区，比例约 1.39，CarPlay 仪表盘可正常排版。
+            // 不走 DisplayViewArea.rect：它为整幅画面保底 320 像素高，这里只是 safeArea。
+            let inset = (left: 72, right: 72, top: 104, bottom: 120)
+            let safeWidth = max(2, config.width - inset.left - inset.right) & ~1
+            let safeHeight = max(2, config.height - inset.top - inset.bottom) & ~1
+            safe = ["widthPixels": safeWidth, "heightPixels": safeHeight,
+                    "originXPixels": inset.left, "originYPixels": inset.top]
         }
         safe["drawUIOutsideSafeArea"] = true; view["safeArea"] = safe
         let widthPhysical = config.motorcycleProfile == .cfmoto450CLC
-            ? min(config.widthPhysicalMM, 125)
+            ? min(config.widthPhysicalMM, 140)
             : config.widthPhysicalMM
         let heightPhysical = max(1, Int((Double(widthPhysical) * Double(config.height) / Double(config.width)).rounded()))
         let display: [String: Any] = ["uuid": displayID, "type": 110, "maxFPS": sanitizedFPS(config.maxFPS),
