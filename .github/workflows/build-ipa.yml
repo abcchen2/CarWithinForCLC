@@ -57,11 +57,12 @@ jobs:
           echo "BUNDLE_ID=$BUNDLE_ID" >> "$GITHUB_ENV"
           TDS_BUNDLE_IDENTIFIER="$BUNDLE_ID" python3 Tools/generate_project.py
 
+      # Bundle ID 由 generate_project.py 写入工程（主 App 与 ProjectionWidget 扩展各自设置），
+      # 不要在 xcodebuild 命令行覆盖 PRODUCT_BUNDLE_IDENTIFIER，否则扩展与主 App 同 ID，嵌入校验失败。
       - name: Build unsigned arm64 Release app
         run: |
           xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
             -configuration Release -sdk iphoneos \
-            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
             CODE_SIGNING_ALLOWED=NO \
             -derivedDataPath build/source
 
@@ -135,7 +136,6 @@ jobs:
           xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
             -configuration Release -sdk iphoneos \
             -derivedDataPath build/signed \
-            PRODUCT_BUNDLE_IDENTIFIER="$SIGN_BUNDLE_ID" \
             DEVELOPMENT_TEAM="$SIGN_TEAM" \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="$SIGN_IDENTITY" \
