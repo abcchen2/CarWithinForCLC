@@ -5,13 +5,14 @@
 | 文件 | 作用 |
 | --- | --- |
 | `.github/workflows/build-ipa.yml` | macOS runner 编译，产出**未签名 IPA**，配齐证书后额外产出**签名 IPA** |
-| `scripts/stage_identity.py` | 从官方未签名 IPA 提取 MFi 身份三件套，并打印 GitHub Secrets 用的 base64 |
+| `scripts/stage_identity.py` | 从官方未签名 IPA 提取 MFi 身份三件套到 `App/BundledIdentity/` |
+| `scripts/inject_identity.py` | 在本机把身份三件套注入 CI 下载的未签名 IPA |
 | `scripts/fetch_ipa.py` | 在 Windows 上直接下载 Actions 产物（不需要 gh CLI） |
 
 ## 1. 动手前必须知道的三件事
 
 1. **Windows 编不了 iOS**，必须借 GitHub Actions 的 macOS runner（`macos-15-intel`）。
-2. **MFi 身份三件套是硬门槛**。`App/AccessoryIdentityStore.swift` 里 `loadFromBundle()` 失败会直接 `startButton.isEnabled = false`，也就是装上去「启动 CarPlay」按钮是灰的。官方公开 IPA 自带这三个文件，本仓库的源码不含。
+2. **MFi 身份三件套是硬门槛**。`App/AccessoryIdentityStore.swift` 里 `loadFromBundle()` 失败会直接 `startButton.isEnabled = false`，也就是装上去「启动 CarPlay」按钮是灰的。官方公开 IPA 自带这三个文件，本仓库的源码和 CI 产物都不含，需要在本机注入（见第 3 节）。
 3. **不需要特殊 entitlement**。官方包本身也是 `TDSWiFiNameDetection = NO`、不带 `wifi-info` 权限，所以**免费 Apple ID 也能签**，代价是 App 读不到当前 Wi-Fi 名，要在「Wi-Fi 与网络」里手填。
 
 ## 2. 推到自己的 GitHub
@@ -23,23 +24,19 @@ git remote add origin https://github.com/<你的用户名>/CarWithin.git
 git push -u origin main
 ```
 
-仓库建议设为**私有**。注意协议是 AGPL-3.0-only：对外分发安装包时要保留 `LICENSE` / `THIRD_PARTY_NOTICES.txt` 并提供改动后的源码。
+仓库可以公开：CI 不接触 MFi 身份，产物里没有私钥（工作流里有检查，发现身份文件会直接失败）。注意协议是 AGPL-3.0-only：对外分发安装包时要保留 `LICENSE` / `THIRD_PARTY_NOTICES.txt` 并提供改动后的源码。
 
-## 3. 配 Secrets（必做，否则按钮灰）
+## 3. 准备 MFi 身份（只在本机，一次即可）
 
-`Settings → Secrets and variables → Actions → New repository secret`，添加：
+身份三件套**不要**放进 GitHub Secrets：仓库公开时，Actions 产物任何登录用户都能下载，带身份的包等于公开私钥。
 
-- `IDENTITY_P7B_B64`（certificate.p7b）
-- `IDENTITY_LEAF_B64`（leaf.cer）
-- `IDENTITY_KEY_B64`（private.x963）
-
-> 不要再用旧名字 `MFI_CERT_P7B_B64` / `MFI_LEAF_CER_B64` / `MFI_PRIVATE_X963_B64`：工作流一引用前两个就会 startup_failure，已存在的请删除。
-
-取值用脚本打印（身份文件已提取到 `App/BundledIdentity/`，该目录被 `.gitignore` 忽略，不会提交）：
+从官方未签名 IPA 提取到 `App/BundledIdentity/`（该目录被 `.gitignore` 忽略，不会提交）：
 
 ```bash
-python scripts/stage_identity.py .local/CarWithin-1.0.10-unsigned.ipa --secrets
+python scripts/stage_identity.py CarWithin-1.0.10-unsigned.ipa
 ```
+
+如果仓库里还留着旧的 `IDENTITY_*_B64` / `MFI_*_B64` Secrets，可以删掉，工作流已不再使用。
 
 ## 4. 跑构建、取包
 
@@ -47,6 +44,16 @@ python scripts/stage_identity.py .local/CarWithin-1.0.10-unsigned.ipa --secrets
 
 - `CarWithin-1.0.8-20-unsigned` —— 一定有
 - `CarWithin-1.0.8-20-signed` —— 只有配齐下面第 5B 节的 Secrets 才有
+
+CI 产出的包不带身份，下载后在本机注入，得到 `*-mfi.ipa`，再拿去签名安装：
+
+```bash
+python scripts/inject_identity.py CarWithin-1.0.11-23-unsigned.ipa
+# 或不提取，直接从官方 IPA 取：
+python scripts/inject_identity.py CarWithin-1.0.11-23-unsigned.ipa --from-ipa CarWithin-1.0.10-unsigned.ipa
+```
+
+注入后的 `-mfi.ipa` 含私钥，只装自己手机，不要上传或分享。
 
 命令行取包（Token 需 `repo` 权限）：
 
@@ -58,7 +65,7 @@ python scripts/fetch_ipa.py --repo <你的用户名>/CarWithin --kind signed
 
 ## 5A. 免费 Apple ID 路线（推荐先用这条，7 天掉签）
 
-拿 CI 出的**未签名 IPA**，在 Windows 上用图形工具签名安装：
+拿注入身份后的 **`-mfi.ipa`**，在 Windows 上用图形工具签名安装：
 
 - **Sideloadly**（Windows / macOS）：拖入 IPA → 选 Apple ID → Start；装完到 `设置 → 通用 → VPN与设备管理` 信任开发者。
 - **爱思助手**（Windows）：工具箱 → IPA 签名 → 用 Apple ID 签名后安装。
@@ -85,11 +92,13 @@ python scripts/fetch_ipa.py --repo <你的用户名>/CarWithin --kind signed
 
 重跑工作流，就会多出 `-signed` 产物。Ad Hoc 包只能装在名单内设备上；Development 包同理。
 
+注意：`-signed` 产物同样不带身份，而给已签名的包加文件会破坏签名。要连 CarPlay，用未签名包注入身份后自己重签（5A 的工具，或用自己的证书）。
+
 ## 6. 验证与常见坑
 
 | 现象 | 原因 |
 | --- | --- |
-| 装上后「启动 CarPlay」按钮是灰的 | 三个 `MFI_*_B64` 没配，或 base64 里混进换行 |
+| 装上后「启动 CarPlay」按钮是灰的 | 装的是 CI 原包，没用 `inject_identity.py` 注入身份 |
 | 安装时提示无法验证 / 闪退 | 签名与描述文件不匹配，或 Bundle ID 与描述文件不一致 |
 | 覆盖安装失败 | Bundle ID 或签名证书换了 |
 | 出画 7 秒就断 | 用的是旧版；本目录已含 P2C 反向通道初始化 + 2 秒心跳修复 |

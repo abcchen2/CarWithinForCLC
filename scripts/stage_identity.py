@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""从官方未签名 IPA 中提取 MFi 配件身份文件，并可输出 GitHub Secrets 用的 base64。
+"""从官方未签名 IPA 中提取 MFi 配件身份文件，供 scripts/inject_identity.py 在本机注入。
 
 没有这三个文件，CarWithin 启动后「启动 CarPlay」按钮是灰的（App/AccessoryIdentityStore.swift
-里 loadFromBundle 失败会直接禁用按钮），所以自编译包必须带上它们。
+里 loadFromBundle 失败会直接禁用按钮），所以自编译包必须带上它们。CI 不再注入身份（公开仓库的产物任何人可下载），
+下载 CI 的 IPA 后用 scripts/inject_identity.py 在本机注入。
 
 用法：
   python scripts/stage_identity.py .local/CarWithin-1.0.10-unsigned.ipa
-  python scripts/stage_identity.py <ipa> --secrets      # 额外打印 base64，用于填 GitHub Secrets
+  python scripts/stage_identity.py <ipa> --secrets      # 额外打印 base64（工作流已不再使用）
   python scripts/stage_identity.py <ipa> --out some/dir # 指定输出目录
 
 默认输出到 App/BundledIdentity/（已被 .gitignore 忽略，不会被提交）。
@@ -21,7 +22,7 @@ FILES = ("certificate.p7b", "leaf.cer", "private.x963")
 BUNDLE_PREFIX = "Payload/TDSCarKit.app/"
 
 
-# 与 .github/workflows/build-ipa.yml 中引用的 Secret 名保持一致。
+# 旧工作流用过的 Secret 名；现在 CI 不再读取，仅保留 --secrets 输出。
 SECRET_NAMES = {
     "certificate.p7b": "IDENTITY_P7B_B64",
     "leaf.cer": "IDENTITY_LEAF_B64",
@@ -61,7 +62,7 @@ def main() -> int:
             secret = SECRET_NAMES[name]
             encoded = base64.b64encode((out / name).read_bytes()).decode()
             print(f"\n{secret}=\n{encoded}")
-        print("\n注意：不要把身份文件提交到公开仓库，只走 Secrets。")
+        print("\n注意：工作流已不再读取这些 Secret，身份请用 scripts/inject_identity.py 在本机注入。")
     return 0
 
 
