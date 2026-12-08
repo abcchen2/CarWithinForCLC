@@ -27,26 +27,13 @@ jobs:
           echo "IPA_TAG=${VERSION}-${BUILD}" >> "$GITHUB_ENV"
           echo "版本 ${VERSION}（构建 ${BUILD}）"
 
-      # 注意：secrets 只能写在 step 级 env。写在 job 级 env 会让整个工作流 startup_failure。
-      # 旧 Secret 名 MFI_CERT_P7B_B64 / MFI_LEAF_CER_B64 一被引用就 startup_failure（探针已确认，与内容无关的名字正常），
-      # 因此改用 IDENTITY_*_B64 三个新名字；旧 Secret 请删除。
-      - name: Stage MFi identity from Secrets
-        env:
-          MFI_CERT_P7B_B64: ${{ secrets.IDENTITY_P7B_B64 }}
-          MFI_LEAF_CER_B64: ${{ secrets.IDENTITY_LEAF_B64 }}
-          MFI_PRIVATE_X963_B64: ${{ secrets.IDENTITY_KEY_B64 }}
+      # 仓库公开后，Actions 产物任何登录用户都能下载，所以 CI 产出的包一律不带 MFi 身份。
+      # 身份文件在本机用 scripts/inject_identity.py 注入到下载好的未签名 IPA（见 SIGNING.md）。
+      - name: Ensure no MFi identity is bundled
         run: |
-          if [ -n "$MFI_CERT_P7B_B64" ] && [ -n "$MFI_LEAF_CER_B64" ] && [ -n "$MFI_PRIVATE_X963_B64" ]; then
-            mkdir -p App/BundledIdentity
-            printf '%s' "$MFI_CERT_P7B_B64" | tr -d '\r\n ' | base64 --decode > App/BundledIdentity/certificate.p7b
-            printf '%s' "$MFI_LEAF_CER_B64" | tr -d '\r\n ' | base64 --decode > App/BundledIdentity/leaf.cer
-            printf '%s' "$MFI_PRIVATE_X963_B64" | tr -d '\r\n ' | base64 --decode > App/BundledIdentity/private.x963
-            test -s App/BundledIdentity/certificate.p7b
-            test -s App/BundledIdentity/leaf.cer
-            test -s App/BundledIdentity/private.x963
-            echo "已注入 MFi 身份到 App/BundledIdentity"
-          else
-            echo "::warning::未配置 IDENTITY_P7B_B64 / IDENTITY_LEAF_B64 / IDENTITY_KEY_B64 三个 Secret，产出的包无法建立本机 CarPlay 会话（启动按钮为灰）"
+          if [ -e App/BundledIdentity ]; then
+            echo "::error::App/BundledIdentity 不应出现在 CI 中，产物会泄露 MFi 私钥"
+            exit 1
           fi
 
       - name: Generate Xcode project
@@ -70,6 +57,10 @@ jobs:
         run: |
           mkdir -p build/ipa/Payload
           cp -R build/source/Build/Products/Release-iphoneos/TDSCarKit.app build/ipa/Payload/
+          if find build/ipa/Payload -name 'private.x963' -o -name 'leaf.cer' -o -name 'certificate.p7b' | grep -q .; then
+            echo "::error::IPA 里出现了 MFi 身份文件，拒绝上传"
+            exit 1
+          fi
           (cd build/ipa && zip -qry "CarWithin-${IPA_TAG}-unsigned.ipa" Payload)
           ls -lh build/ipa/*.ipa
 
