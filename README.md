@@ -2,7 +2,7 @@
 
 [English](README.en.md) · **简体中文**
 
-[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/tag/v1.0.8)
+[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/tag/v1.0.11)
 
 CarWithin 在同一台 iPhone 上启动、显示和触控本机 CarPlay。你可以直接在 iPhone 上用导航、音乐等 CarPlay 应用，也可以把画面送到同一局域网的车机浏览器、平板、电脑或另一台手机。浏览器接收支持触控回传。
 
@@ -10,17 +10,50 @@ CarWithin 在同一台 iPhone 上启动、显示和触控本机 CarPlay。你可
 
 ## 下载与安装
 
+**CarWithin 官方下载入口：** 请从本仓库的 GitHub Releases 下载。APK、IPA 和对应源码均以发布页附件为准。
+
 ### iPhone / iPad
 
-- [从 GitHub Releases 下载](https://github.com/xmz28/CarWithin/releases/tag/v1.0.8)。当前版本为 **1.0.8（构建 20）**。
-- 下载 `CarWithin-1.0.8-unsigned.ipa`，用支持 IPA 的侧载工具按自己的签名方式签名并安装。按设备提示完成开发者信任或开启开发者模式。
-- 最低安装目标为 iOS/iPadOS 16.0，arm64；iOS 15 不支持安装。安装目标降低不等于所有旧系统均已实测，iOS 16.x 的本机 CarPlay、声音和后台行为仍需对应设备验证。实际可用性取决于设备、系统版本和签名方式。CarWithin 使用 iOS 私有接口，系统升级后可能需要重新验证。
+[下载 iOS 1.0.11（构建 23）](https://github.com/xmz28/CarWithin/releases/tag/v1.0.11)
+
+- 在发布页的 Assets 下载 `CarWithin-1.0.11-unsigned.ipa`，用你原来的侧载工具签名并安装。覆盖更新时，请沿用原来的 Bundle ID 和兼容的签名配置。
+- 最低安装要求为 iOS/iPadOS 16.0（arm64）。iOS 16.x 上的本机 CarPlay、声音和后台行为尚未全面实测。CarWithin 使用 iOS 私有接口，系统更新后可能需要重新验证兼容性。
 
 ### Android
 
-[下载 Android 1.0.7 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.7/CarWithin-Android-1.0.7.apk) · [Android 发布说明](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.7) · [安装与仪表兼容说明](android/README.md)
+[下载 Android 1.0.10 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.10/CarWithin-Android-1.0.10.apk) · [发布说明](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.10) · [对应源码](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.10/CarWithin-Android-1.0.10-source.zip) · [安装与仪表兼容说明](android/README.md)
 
-Android 版要求 Android 8.0 或更新版本。同机 CarLife 需要兼容的系统车联组件。1.0.7（构建 3）新增九号 4.3 寸蓝牙配对、自动唤醒导航和按仪表设置显示区域。九号 4.3 寸已在 Redmi K30 5G 与一台实车仪表上验证配对、唤醒与投屏。 [Android 1.0.7 对应源码](https://github.com/xmz28/CarWithin/tree/android-v1.0.7/android)
+- 最低支持 Android 8.0。同机 CarLife 需要兼容的车联组件。
+- 已安装公开版的用户可在「设置 → 关于 → 检查更新」升级。
+
+## 1.0.11 更新
+
+- 新增台铃 7 寸与升仕 150D 实验档，以及极核 AE3／AE3i 5 寸实验档。
+- 修正极核 AE5i Pro 和贝纳利 552X 24 款通用档的初始画布。
+- 改善九号 5／7 寸回连、首驱断线处理，以及春风和极核 6.2 寸回连超时后的自动启动。
+- 新安装默认关闭灵动岛与实时活动，已保存的设置继续生效。
+
+开发者可查看 [源码构建与 MFi 身份](SOURCE-BUILD.md#ios)。
+
+## 1.0.10 更新
+
+- **新增仪表档位**：张雪 820R、极核 AE6 Pro、五羊本田 NWG150（实验）和豪爵 UFR150 VVL（实验）。后两款本轮已通过手机兼容性检查，仍待实车长测。
+- **仪表回连**：改善凯越 450RR 曼岛Ⅱ H.264 档、极核 6.2 寸和春风 5／6.2 寸断线后的恢复。
+- **快捷指令与实时活动**：可用快捷指令打开 App 或启停投屏。可分别选择在悬浮窗和实时活动显示电池数据。
+- **车把按键**：极核 AE6 Pro 支持仪表按键透传。音量键兼容模式可用经典、Siri＋主页预设，也可自定义单击和双击映射。
+- **BMS**：扫描中的设备按首次发现顺序排列。新增部分蚂蚁保护板的蓝牙通道及旧版数据帧读取。
+
+## 1.0.9 更新
+
+- **九号自动启动与回连**：开启「仪表自动启动」后，回到车旁，iPhone 连上仪表 Wi-Fi，打开 CarWithin 即可自动启动 CarPlay。需要蓝牙唤醒的车辆先完成配对。离车后再回来，九号 4.3／5 寸支持自动恢复投屏，已通过实车测试。 4.3／5／7 寸分别保存配对记录，配对后自动选中车辆。
+- **浏览器输出**：连接无响应时自动重试，回连时优先请求新画面。连续切换 Wi-Fi 后的后台恢复已验证。
+- **仪表自动启动**：支持部分极核、春风、九号车型，以及台铃 4.3 寸和首驱 4.3 寸。可在「连接设置」或「诊断与实验」打开，默认关闭。
+- **凯越 800X 硬汉**：新增 592×800 竖屏 H.264 预设。贡献者已用公开版复测出画。
+- **首驱仪表**：调整 4.3 寸回连，5 寸提供 H.264 和 JPEG 实验档，6.2 寸按上报尺寸协商。仍待实车复测。
+- 改善本机 CarPlay 首帧恢复与 ANT 实时数据重连。新版 iPhone 首帧兼容性已验证，旧 iPhone 和 ANT 实板仍待测试。
+
+<details>
+<summary>旧版更新记录（1.0.5–1.0.8）</summary>
 
 ## 1.0.8 更新
 
@@ -59,6 +92,8 @@ Android 版要求 Android 8.0 或更新版本。同机 CarLife 需要兼容的�
 - 设置增加「反馈与建议」，位于「诊断与实验」下、「关于」上。
 
 维护者已验证已有功能的兼容性。新增极核、春风及 ANT BMS 尚缺少维护者对应硬件实测，不把编译或模拟协议测试当作所有型号均已兼容。
+
+</details>
 
 ## 快速开始
 
@@ -113,10 +148,27 @@ HTTP 端口在「设置 → 输出设置」修改；HTTPS 端口和证书在「�
 
 CarPlay 运行中部分连接设置会锁定，停止后再修改。CarPlay 外观、驾驶位和声音在设置首页；日志位于「诊断与实验」，版本与更新入口位于「关于」。
 
+车型档位标有「实验」时，表示尚缺少该档位的实车出画记录，或现有实测会稳定复现停流。首驱 4.3、5 和 6.2 寸均暂标实验，5 寸 H.264 和 JPEG 两个档位分别保留。
+
 ## 其他输出方式
 
 - **无线 CarLife。** 适用于兼容无线 CarLife 的车机。让车机与 iPhone 连到同一 Wi-Fi，在 CarWithin 选择 CarLife，再打开车机上的 CarLife，最后启动本机 CarPlay。车机 IP 可手动填写，留空时自动发现。画面与触控走 CarLife，声音可以走车机蓝牙。输出最高为 H.264、1080p、30 FPS。
+- **CarLink（实验）。** 可选的 iPhone 直连输出，适用于在当前 Wi-Fi 提供 ICCOA CarLink 会话的车机。对应车型的持续出画与触控仍待验证。 [连接和构建说明](docs/carlink-direct.md)
 - **AirPlay（实验）。** 在输出方式选择 AirPlay，启动 CarPlay 并等待画面就绪。在主界面连接卡片点 AirPlay 图标，选取同一网络中的视频接收器。AirPlay 画面有缓冲，触控仍在 iPhone 上完成，声音沿用 iPhone 或车机蓝牙。
+
+### 主要适配车型
+
+- **九号与台铃**：九号 4.3／5／7 寸、台铃 4.3 寸（TL-DASH-V2）。
+- **极核与春风**：极核 AE4 MAX2+ 6.2 寸、AE4i Pro+、AE5i Pro、AE6 Pro、AE2 Pro、SE+，以及春风 5／6.2 寸。
+- **摩托车**：凯越 625X、800X 硬汉、450RR 曼岛Ⅱ H.264 档，张雪 820R，本田 NS150LA／NS125LA／NS150GX，赛科龙 RT150E。
+- **实验档**：五羊本田 NWG150、豪爵 UFR150 VVL、首驱 4.3／5／6.2 寸等。完整档位见 App「设置 → 当前输出」。
+
+<details>
+<summary>展开车型连接步骤与实测说明</summary>
+
+### 凯越 800X 硬汉
+
+让 iPhone 加入仪表 Wi-Fi，选「凯越 800X 硬汉」并启动 CarPlay，再按仪表 **ESC** 键进入投屏页。使用 iPhone 操作，声音由 iPhone 或蓝牙设备输出。 [贡献与实车记录](https://github.com/xmz28/CarWithin/issues/163)
 
 ### 凯越 625X
 
@@ -172,6 +224,8 @@ iPhone 加入仪表 Wi-Fi，选择同名 Wi-Fi 预设，在「当前输出」选
 
 iPhone 加入仪表 Wi-Fi，在「当前输出」选择对应春风尺寸，开启仪表投屏，再启动 CarPlay。仪表地址在「输出设置」填写；留空会尝试同网段 `.1`，它不一定是真实网关，连接失败时填写实际仪表 IP。春风使用独立 PXC 会话（TCP 10920/10921/10922，10930 探测），画面尺寸按仪表协商并对齐。声音和操作留在 iPhone 或其蓝牙设备。维护者暂无春风仪表，本版连接、出画和后台行为仍需对应设备实测。
 
+</details>
+
 ### 蚂蚁 ANT BMS 电池卡片
 
 在「设置 → 电池与 BMS」开启读取并明确选择蓝牙设备。此功能默认关闭，只查询实时数据，不修改电池参数。可显示电量、总压、电流、功率、温度和单体压差，并调整卡片位置、大小、透明度和字段。超过五秒无新有效读数时不再显示旧数据。
@@ -186,9 +240,11 @@ iPhone 加入仪表 Wi-Fi，在「当前输出」选择对应春风尺寸，开�
 
 开发与测试贡献：[yiquchangge1](https://github.com/yiquchangge1)（SE+）、[武汉 / yuliang-shuji](https://github.com/yuliang-shuji)（AE2 Pro）、[Boos4721](https://github.com/Boos4721)（多品牌 BMS、卡片布局、电岭和小哈）、[扫毒单位 / SDDW007](https://github.com/SDDW007)（春风）、[ranchen-love](https://github.com/ranchen-love)（春风 5 寸）、[飞扬大大 / F31C-73BD](https://github.com/F31C-73BD)（极核 AE4i Pro+）。
 
-[ZaNgVVB](https://github.com/ZaNgVVB)（九号 4.3 寸蓝牙配对与自动唤醒适配）、[Margele](https://github.com/Margele)（九号本机车辆配对与自动导航的原始实现）、[chang797](https://github.com/chang797)（九号 4.3 寸心跳校验、失联停发与低延迟发帧）、[idkdnsnsjs](https://github.com/idkdnsnsjs)（自定义 CarPlay 显示区域）、[windinvade](https://github.com/windinvade)（张雪 500RR 25／26 款实验预设）、[ajian862813451](https://github.com/ajian862813451)（ANT BMS 容量显示与极核实车测试）、[yin8086](https://github.com/yin8086)（本田 NS150LA 适配与实车测试）、[gan-jibamao](https://github.com/gan-jibamao)（本田 NS125LA iOS 适配与实车测试）、[zs1211](https://github.com/zs1211)（本田 NS125LA 协议资料）、[DavidPisces](https://github.com/DavidPisces)（画中画关闭后重开与恢复修复）、圖圖🚗📱（首驱仪表适配与实车测试）、Leon（提供 10 个实验仪表档位的适配源码）。
+[ZaNgVVB](https://github.com/ZaNgVVB)（九号 4.3 寸蓝牙配对与自动唤醒适配）、[Margele](https://github.com/Margele)（九号本机车辆配对与自动导航的原始实现）、[chang797](https://github.com/chang797)（九号 4.3 寸心跳、失联停发、低延迟发帧、首帧重试、ANT 通道与实时帧兼容、重连及车辆蓝牙快捷指令）、[idkdnsnsjs](https://github.com/idkdnsnsjs)（自定义 CarPlay 显示区域）、[windinvade](https://github.com/windinvade)（张雪 500RR 25／26 款实验预设）、[ajian862813451](https://github.com/ajian862813451)（ANT BMS 容量显示与极核实车测试）、[yin8086](https://github.com/yin8086)（本田 NS150LA 适配与实车测试）、[gan-jibamao](https://github.com/gan-jibamao)（本田 NS125LA iOS 适配与实车测试）、[zs1211](https://github.com/zs1211)（本田 NS125LA 协议资料）、[DavidPisces](https://github.com/DavidPisces)（画中画关闭后重开与恢复修复）、圖圖🚗📱（首驱仪表适配与实车测试）。
 
-[lnuygah](https://github.com/lnuygah)（本田 NS150GX（25 款）适配与实车测试）、[CoolTian20](https://github.com/CoolTian20)（赛科龙 RT150E 竖屏档位）、[shado1111w](https://github.com/shado1111w)（极核 AE5i Pro 6.2 寸档位）、[qwer2y](https://github.com/qwer2y)（凯越 450RR 曼岛Ⅱ H.264 适配与实车测试）、[jm9h5z47tm-dev](https://github.com/jm9h5z47tm-dev)（极核 AE4i Pro+ 档位握手修复与实车测试）。
+[lnuygah](https://github.com/lnuygah)（本田 NS150GX（25 款）适配与实车测试）、[CoolTian20](https://github.com/CoolTian20)（赛科龙 RT150E 竖屏档位）、[shado1111w](https://github.com/shado1111w)（极核 AE5i Pro 6.2 寸档位）、[xxjtong](https://github.com/xxjtong)（凯越 800X 硬汉仪表适配源码与实车测试）、[qwer2y](https://github.com/qwer2y)（凯越 450RR 曼岛Ⅱ H.264 适配、断线恢复与实车测试）、[jm9h5z47tm-dev](https://github.com/jm9h5z47tm-dev)（极核 AE4i Pro+ 握手修复与 AE6 Pro 车把按键实测）。
+
+Leon（提供 10 个实验仪表档位的适配源码）、[XiAn-JackMa](https://github.com/XiAn-JackMa)（车把音量键映射、自动拨回与春风 150SCF 实测）、[JerryFake](https://github.com/JerryFake)（张雪 820R 仪表适配与实车测试）、[nfx3636245877-dotcom](https://github.com/nfx3636245877-dotcom)（BMS 后台卡片渲染优化与实车反馈）。
 
 ## 检查更新与安装新版
 
@@ -218,13 +274,27 @@ CarWithin 基于 tds-car-kit，完整组合程序按 AGPL-3.0-only 分发。原�
 
 CarWithin 最初是我出于兴趣做的小工具。感谢大家分享自己的使用体验，帮我发现了不少设备兼容和投屏问题。如果它对你有帮助，欢迎请我喝杯咖啡，支持后续的开发、测试和维护。
 
-| 支付宝收款码 | 微信赞赏码 |
-| :---: | :---: |
-| <img src="docs/support/alipay.png" alt="支付宝收款码" width="156"> | <img src="docs/support/wechat.png" alt="微信赞赏码" width="156"> |
-| [打开支付宝链接](https://qr.alipay.com/fkx16608y1puemmltuocze0) | [查看微信赞赏码大图](docs/support/wechat.png) |
+| 支付宝收款码 | 微信赞赏码 | 抖音关注码 |
+| :---: | :---: | :---: |
+| <img src="docs/support/alipay.png" alt="支付宝收款码" width="200"> | <img src="docs/support/wechat.png" alt="微信赞赏码" width="200"> | <img src="docs/support/douyin.png" alt="抖音关注码" width="200"> |
+| [打开支付宝链接](https://qr.alipay.com/fkx16608y1puemmltuocze0) | [查看微信赞赏码大图](docs/support/wechat.png) | [关注作者（抖音）](https://v.douyin.com/x64M2NbYj0A/) |
 
 赞赏完全自愿，下载、使用和更新照常。点个 Star、分享项目或反馈问题，也都是支持。
 
 [关注作者（抖音）](https://v.douyin.com/x64M2NbYj0A/)
 
 Copyright © 2026 xmz28
+
+---
+
+## Star 趋势
+
+感谢每一位点亮 ⭐ Star 的车友与开发者！
+
+<a href="https://www.star-history.com/?repos=xmz28%2FCarWithin&amp;type=date&amp;legend=top-left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=xmz28/CarWithin&amp;type=Date&amp;theme=dark&amp;legend=top-left">
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=xmz28/CarWithin&amp;type=Date&amp;legend=top-left">
+    <img alt="CarWithin Star History Chart" src="https://api.star-history.com/svg?repos=xmz28/CarWithin&amp;type=Date&amp;legend=top-left" width="100%">
+  </picture>
+</a>
