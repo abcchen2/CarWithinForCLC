@@ -8,6 +8,8 @@ Everything comes from this repository, **[abcchen2/CarWithinForCLC](https://gith
 
 > The upstream release (xmz28/CarWithin) has no 450CL-C profile, so you need the build from this repository.
 
+> **On Android?** Skip to the [Android section](#android). You don't need a PC or the MFi identity.
+
 ---
 
 ## Overview
@@ -231,6 +233,65 @@ Free accounts are limited to **3** self-signed apps at once and **10** App IDs p
 
 ---
 
+<a id="android"></a>
+
+## Android (experimental)
+
+Android has no CarPlay. CarWithin for Android mirrors the phone's **CarLife screen** (Baidu CarLife+, OPPO Car+, Xiaomi CarWith, vivo Jovi InCar and similar) to the dash. The 450CL-C profile is ported from the iPhone version, whose protocol was verified on the bike. **The Android build has not been tested on the bike yet**, so please report problems with a log.
+
+Unlike the iPhone version, the Android version **needs no PC, no MFi identity and no re-signing every 7 days**. Download the APK and install it.
+
+The Android app's interface is in Chinese. The steps below give each label in Chinese followed by an English translation.
+
+### A1. What you need
+
+- An Android phone on Android 8.0 or later.
+- A CarLife host app. Any one of these works:
+  - Built into the phone: **Car+** on OPPO and OnePlus, **CarWith** on Xiaomi, **Jovi InCar** on vivo.
+  - Or install the standalone **Baidu CarLife+** from an app store.
+
+### A2. Download and install the APK
+
+1. In the phone's browser, open **<https://github.com/abcchen2/CarWithinForCLC/releases/latest>**.
+2. Under **Assets**, tap `CarWithin-Android-1.0.xx-clc.apk` to download it. No GitHub account is needed.
+3. When the download finishes, tap the APK in the notification, or find it under **Files → Downloads**.
+4. If the phone says installing unknown apps is blocked, tap **Settings**, turn on **Allow from this source**, and go back to continue.
+5. If Play Protect or the phone's security app shows a warning, tap **More details → Install anyway**. The wording differs between brands.
+
+> This build's package name is `com.xmz28.carwithin.clc`. It installs alongside the official upstream CarWithin for Android, and neither replaces the other.
+
+### A3. First launch
+
+1. Open CarWithin and allow **notifications** and **nearby devices / location** when asked. Without them it can't connect to the dash or keep streaming in the background.
+2. Tap **设置 → CarLife → 本机车联组件** (Settings → Local car-link component). Leave it on automatic detection, or pick the CarLife host you installed.
+3. Tap **当前输出** (Current Output) and choose **春风 → 春风 450CL-C（实验）** (CFMOTO → 450CL-C, experimental).
+
+### A4. Every ride
+
+1. Switch on the ignition. Open the dash's **手机互联 (Phone Connect)** page and leave it there.
+2. On the phone, go to **Settings → Wi-Fi** and join the dash Wi-Fi.
+   - If Android says the network has no internet access, choose **Stay connected**. Otherwise the phone switches back to another Wi-Fi or mobile data.
+3. **Fully close the official CFMOTO app** by swiping it away in recent apps.
+4. Back in CarWithin, open **输出设置** (Output Settings) and tap **使用当前 Wi-Fi 热点（AP）** (Use current Wi-Fi hotspot). It should show **已连接仪表热点 · AP** (connected to dash hotspot).
+5. On the home screen, tap **启动本机 CarLife** (Start CarLife on this phone). Follow the CarLife host's prompts to connect, then return to CarWithin. CarLife appears on the dash within a few seconds.
+6. When you're done, tap **停止 CarLife** (Stop CarLife) on the home screen.
+
+### A5. Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| "请先在系统 Wi-Fi 中加入对应仪表热点（网关 192.168.49.1）" (join the dash hotspot first) | The phone isn't on the dash Wi-Fi, or Android switched away. Rejoin and choose **Stay connected**. |
+| Stuck negotiating the session, or "session not ready" | The dash isn't on the Phone Connect page, or the official CFMOTO app is still running. |
+| A TCP port is reported as in use | The official app is still streaming in the background. Swipe it away and retry. |
+| The picture spills outside the round dial or is too small | Adjust the margins under **输出设置 → 显示区域** (Output Settings → Display area). By default the picture sits inside the circle. |
+| The dash shows the picture, then drops after a few seconds | Send a screenshot of CarWithin's log to the maintainer. The Android keepalive still needs confirming on the bike. |
+
+### A6. Updating
+
+Download the new APK from [Releases](https://github.com/abcchen2/CarWithinForCLC/releases/latest) and install it over the old one. Your settings are kept.
+
+---
+
 ## Security and licensing
 
 - **Keep the `-mfi.ipa` and the MFi identity files to yourself.** Don't share or upload them. The open-source license doesn't cover them.
@@ -253,6 +314,6 @@ This section is for the repository owner. Regular users can skip it.
    git push origin v1.0.11-clc.1
    ```
 
-3. The workflow builds again and checks that the package contains no identity files. It then publishes the unsigned IPA to [Releases](https://github.com/abcchen2/CarWithinForCLC/releases).
+3. The workflow builds again and checks that the package contains no identity files. It then publishes the unsigned IPA to [Releases](https://github.com/abcchen2/CarWithinForCLC/releases). At the same time, `build-apk.yml` builds the Android APK and attaches it to the same Release. The APK is signed with the fixed key from the `ANDROID_KEYSTORE_*` secrets.
 
 For building in your own fork, or signing in the cloud with a paid account, see [SIGNING.md](SIGNING.md) (Chinese).

@@ -8,6 +8,8 @@
 
 > 上游官方包（xmz28/CarWithin）没有 450CL-C 档位，所以要装本仓库编译的版本。
 
+> **用 Android 手机？**直接跳到 [Android 版](#android)，不需要电脑，也不需要 MFi 身份。
+
 ---
 
 ## 总览
@@ -223,6 +225,62 @@ python scripts\inject_identity.py D:\CarWithin\CarWithin-1.0.11-23-unsigned.ipa 
 
 ---
 
+<a id="android"></a>
+
+## Android 版（实验）
+
+Android 上没有 CarPlay。CarWithin Android 把手机的 **CarLife 画面**（百度 CarLife+、OPPO Car+、小米 CarWith、vivo Jovi InCar 等）投到仪表上。450CL-C 档位移植自 iPhone 版实车验证过的协议，**Android 端尚未实车验证**，遇到问题请反馈日志。
+
+和 iPhone 版不同，Android 版**不需要电脑、不需要 MFi 身份、不用每 7 天重签**，下载 APK 直接安装即可。
+
+### A1. 你需要
+
+- Android 8.0 或更新的手机。
+- 一个 CarLife 宿主 App，任选其一：
+  - 手机自带：OPPO / 一加的 **Car+**、小米的 **CarWith**、vivo 的 **Jovi InCar**；
+  - 或者到应用商店安装独立的 **百度 CarLife+**。
+
+### A2. 下载并安装 APK
+
+1. 用手机浏览器打开 **<https://github.com/abcchen2/CarWithinForCLC/releases/latest>**。
+2. 在 **Assets** 里点 `CarWithin-Android-1.0.xx-clc.apk` 下载（不需要登录 GitHub）。
+3. 下载完成后点通知栏或「文件管理 → 下载」里的 APK。
+4. 系统提示「禁止安装未知来源应用」时，点 **设置**，打开「允许来自此来源的应用」，返回继续安装。
+5. 如果出现 Play 保护机制或手机管家的风险提示，点 **更多详情 → 仍然安装**（各品牌文字略有不同）。
+
+> 本版本包名是 `com.xmz28.carwithin.clc`，可以和上游官方 CarWithin Android 同时安装，互不覆盖。
+
+### A3. 首次打开
+
+1. 打开 CarWithin，按提示允许 **通知**、**附近设备 / 位置** 等权限，否则无法连接仪表或在后台持续投屏。
+2. 点 **设置 → CarLife → 本机车联组件**，保持「自动识别」，或手动选择你装好的 CarLife 宿主。
+3. 点 **当前输出**，选择 **春风 → 春风 450CL-C（实验）**。
+
+### A4. 每次上车
+
+1. 打开电门，进入仪表的 **「手机互联」** 页面，停在这一页。
+2. 手机 **设置 → WLAN**，连上仪表的 Wi-Fi。系统提示「此网络无法访问互联网」时，选 **保持连接**（否则手机会自动切回别的 Wi-Fi 或流量）。
+3. **彻底退出春风官方 App**（在最近任务里划掉）。
+4. 回到 CarWithin，进入 **输出设置**，点 **使用当前 Wi-Fi 热点（AP）**。显示「已连接仪表热点 · AP」就对了。
+5. 回首页点 **启动本机 CarLife**，按 CarLife 宿主的提示开始连接，再回到 CarWithin。几秒后仪表上会出现 CarLife 画面。
+6. 用完后在首页点 **停止 CarLife**。
+
+### A5. 连不上时检查
+
+| 现象 | 处理 |
+| --- | --- |
+| 提示「请先在系统 Wi-Fi 中加入对应仪表热点（网关 192.168.49.1）」 | 手机没连上仪表 Wi-Fi，或已被系统切走。重连并选「保持连接」 |
+| 一直卡在「正在协商投屏会话」或提示会话未就绪 | 仪表没停在「手机互联」页面，或春风官方 App 没彻底退出 |
+| 提示 TCP 端口被占用 | 官方 App 还在后台投屏，划掉后重试 |
+| 画面超出圆形表盘或太小 | **输出设置 → 显示区域** 调整四边留白；默认已收进圆盘中间 |
+| 仪表出画后过几秒断开 | 请把 CarWithin 的日志截图发给维护者（Android 端的保活逻辑尚待实车确认） |
+
+### A6. 更新
+
+到 [Releases](https://github.com/abcchen2/CarWithinForCLC/releases/latest) 下载新版 APK，直接覆盖安装，设置会保留。
+
+---
+
 ## 安全与合规提醒
 
 - **`-mfi.ipa` 和 MFi 身份文件只能自己用**，不要分享，也不要上传。它们不在开源许可证的授权范围内。
@@ -245,6 +303,6 @@ python scripts\inject_identity.py D:\CarWithin\CarWithin-1.0.11-23-unsigned.ipa 
    git push origin v1.0.11-clc.1
    ```
 
-3. 工作流会重新编译，确认包里没有身份文件后，把未签名 IPA 发布到 [Releases](https://github.com/abcchen2/CarWithinForCLC/releases)。
+3. 工作流会重新编译，确认包里没有身份文件后，把未签名 IPA 发布到 [Releases](https://github.com/abcchen2/CarWithinForCLC/releases)；Android APK 由 `build-apk.yml` 同时编译并附加到同一个 Release（固定签名来自 `ANDROID_KEYSTORE_*` Secrets）。
 
 自己 Fork 编译、付费账号在云端直接出签名包等技术细节，见 [SIGNING.md](SIGNING.md)。
