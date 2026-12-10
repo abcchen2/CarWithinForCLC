@@ -19,6 +19,8 @@ import Security
 
 final class ReceiverViewController: UIViewController, CLLocationManagerDelegate {
     private let receiver = NativeReceiver()
+    fileprivate let homeVehicleCard = HomeVehicleCard()
+    fileprivate let homeQuickActions = HomeQuickActions()
     private let antBMS = ANTBMSController()
     private let bluetooth = BLEBootstrap()
     private let sameDevice = SameDeviceProbe()
@@ -867,6 +869,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         startButton.configuration?.imagePadding = 8
         startButton.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 18, leading: 24, bottom: 18, trailing: 24)
         heroStack.addArrangedSubview(startButton)
+        installHomeDashboard(in: heroStack, replacing: [titleStack, explanation, connectionHelp, networkSummary])
 
         let browserIcon = UIImageView(image: UIImage(systemName: "globe"))
         browserIcon.tintColor = .systemGreen; browserIcon.contentMode = .scaleAspectFit
@@ -1703,6 +1706,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
 
     private func refreshVideoOutputSummary() {
+        refreshHomeDashboard()
         videoOutputSwitch.isEnabled = !running && outputMode == .browser
         videoOutputPortField.isEnabled = !running && outputMode == .browser && videoOutputSwitch.isOn
         secureVideoOutputPortField.isEnabled = videoOutputPortField.isEnabled
@@ -2481,6 +2485,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
 
     private func refreshNetworkAddresses() {
         refreshBrowserAddressLabels()
+        refreshHomeDashboard()
     }
 
     private func waitForLocalNetwork(waitingForVehicle: Bool) {
@@ -2788,6 +2793,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         zxmotoPortField.isEnabled = value
         carLifeAddressField.isEnabled = value
         carLinkHeadUnitAddressField.isEnabled = value
+        refreshHomeDashboard()
     }
     @objc private func willResignActive() {
         guard running else { return }
@@ -5068,3 +5074,113 @@ private final class InstrumentQRScannerViewController: UIViewController, DataSca
     }
 }
 #endif
+
+// MARK: - 首页重新设计（CarWithinForCLC）
+// 视图在 HomeDashboard.swift；这里只做接线，集中放在文件末尾，方便以后同步上游。
+extension ReceiverViewController {
+    /// iPhone 本机 CarPlay：用车型卡片和常用功能格子替换原来的标题与说明文字。iPad 保持原样。
+    fileprivate func installHomeDashboard(in hero: UIStackView, replacing oldViews: [UIView]) {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        for view in oldViews {
+            hero.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        hero.insertArrangedSubview(homeVehicleCard, at: 0)
+        hero.addArrangedSubview(homeQuickActions)
+        hero.setCustomSpacing(20, after: startButton)
+        homeQuickActions.setTiles([
+            homeTile(CWL("Wi-Fi 预设"), "wifi", .systemBlue) { $0.presetsPage() },
+            homeTile(CWL("车型设置"), "slider.horizontal.3", .systemIndigo) { $0.headUnitPage() },
+            homeTile(CWL("显示区域"), "rectangle.inset.filled", .systemGreen) { $0.viewAreaPage() },
+            homeTile(CWL("后台运行"), "lock.fill", .systemPurple) { $0.homeBackgroundPage() },
+            homeTile(CWL("日志"), "doc.text.fill", .systemGray) { $0.logPage() },
+            homeTile(CWL("关于与更新"), "info.circle.fill", .systemOrange) { $0.aboutPage() }
+        ])
+        refreshHomeDashboard()
+    }
+
+    private func homeTile(_ title: String, _ symbol: String, _ color: UIColor,
+                          _ make: @escaping (ReceiverViewController) -> UIViewController) -> HomeTile {
+        HomeTile(title: title, symbol: symbol, color: color) { [weak self] in
+            guard let self else { return }
+            self.openSettingsPage { make(self) }
+        }
+    }
+
+    /// 打开设置并直接进入某一页；返回时回到设置首页。
+    private func openSettingsPage(_ make: @escaping () -> UIViewController) {
+        view.endEditing(true)
+        if settingsNavigation == nil { revealSettings() }
+        guard let navigation = settingsNavigation else { return }
+        navigation.popToRootViewController(animated: false)
+        navigation.pushViewController(make(), animated: false)
+    }
+
+    fileprivate func homeBackgroundPage() -> SettingsPageController {
+        page(CWL("后台与画中画")) { [unowned self] in
+            [SettingsSection(footer: CWL("锁屏前，请在 iPhone「设置 › 通用 › CarPlay › CarWithin」中打开「锁定时允许 CarPlay」。后台运行会增加耗电。画中画仅显示实时画面。离开 App 时自动开启需打开 iPhone「设置 › 通用 › 画中画」中的自动选项。"), [
+                .control(CWL("锁屏与后台继续运行"), icon: ("lock.fill", .systemPurple), self.keepAliveSwitch),
+                .control(CWL("画中画开启时机"), icon: ("pip.fill", .systemIndigo), self.pictureInPictureTiming)
+            ])]
+        }
+    }
+
+    /// 车型菜单：与设置里的「当前输出」共用同一份选择，按品牌分组。
+    private func homeOutputMenu() -> UIMenu {
+        let titles = HeadUnitOutput.menuOrder.map(\.title)
+        let current = headUnitOutput.selectedSegmentIndex
+        func action(_ index: Int) -> UIAction {
+            UIAction(title: titles[index], state: index == current ? .on : .off) { [weak self] _ in
+                guard let self, !self.running, !self.waitingForNetwork,
+                      self.headUnitOutput.selectedSegmentIndex != index else { return }
+                self.headUnitOutput.selectedSegmentIndex = index
+                self.headUnitOutput.sendActions(for: .valueChanged)
+            }
+        }
+        let grouped = Set(headUnitOutput.groups.flatMap(\.indices))
+        var children: [UIMenuElement] = titles.indices.filter { !grouped.contains($0) }.map(action)
+        for group in headUnitOutput.groups {
+            let indices = group.indices.filter { titles.indices.contains($0) }
+            guard !indices.isEmpty else { continue }
+            children.append(UIMenu(title: group.title,
+                                   image: indices.contains(current) ? UIImage(systemName: "checkmark") : nil,
+                                   children: indices.map(action)))
+        }
+        return UIMenu(title: CWL("选择车型或输出方式"), children: children)
+    }
+
+    fileprivate func refreshHomeDashboard() {
+        guard homeVehicleCard.superview != nil else { return }
+        let output = outputMode
+        let busy = running || waitingForNetwork
+        let wifiAddress = ReceiverConfiguration.wifiIPv4Address()
+        let preset = (ssidField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let wifiText: String
+        if preset.isEmpty {
+            wifiText = wifiAddress.map { CWL("未选 Wi-Fi 预设 · {1}", [$0]) } ?? CWL("未选 Wi-Fi 预设 · 未连接 Wi-Fi")
+        } else {
+            wifiText = wifiAddress.map { "\(preset) · \($0)" } ?? CWL("{1} · 未连接 Wi-Fi", [preset])
+        }
+        var steps: [HomeDashboardState.Step] = []
+        if !busy, output.usesInstrumentWiFi {
+            steps.append(.init(text: CWL("在系统设置加入仪表 Wi-Fi"), done: wifiAddress != nil))
+            steps.append(.init(text: CWL("「Wi-Fi 预设」选同名网络"), done: !preset.isEmpty))
+            if output.motorcycleProfile == .cfmoto450CLC {
+                steps.append(.init(text: CWL("退出春风官方 App"), done: nil))
+                steps.append(.init(text: CWL("仪表停在「手机互联」页面"), done: nil))
+            } else {
+                steps.append(.init(text: CWL("打开仪表的投屏或互联页面"), done: nil))
+            }
+            steps.append(.init(text: CWL("点下方「启动本机 CarPlay」"), done: nil))
+        }
+        homeVehicleCard.update(HomeDashboardState(
+            vehicle: headUnitOutput.selectedTitle,
+            canChangeVehicle: !busy,
+            wifiText: wifiText,
+            wifiReady: wifiAddress != nil && !preset.isEmpty,
+            identityReady: identity != nil,
+            steps: steps))
+        homeVehicleCard.picker.menu = homeOutputMenu()
+        homeQuickActions.isHidden = busy
+    }
+}
