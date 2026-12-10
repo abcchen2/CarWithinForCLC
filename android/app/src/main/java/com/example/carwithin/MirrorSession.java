@@ -194,6 +194,7 @@ public final class MirrorSession {
                 if(kove!=null) kove.tick(now);
                 if(sq!=null) sq.checkHealth();
                 if((kcpRef==null || kcpRef.waitSnd()<256) && inFlight.size()<2 && FramePacing.shouldSubmit(now,nextFrame,lastSubmittedAt,source.hasFreshFrame(),profile.fps())) {
+                    if(pxc!=null && pxc.takeKeyframeRequest()) nextSync=now;
                     if(now>=nextSync) {Bundle b=new Bundle();b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME,0);codec.setParameters(b);nextSync=now+500;}
                     long drawStartedNs=SystemClock.elapsedRealtimeNanos();
                     int input=source.draw(canvas,paint,submitted)?(gpu!=null?0:codec.dequeueInputBuffer(0)):-1;

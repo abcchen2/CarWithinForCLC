@@ -36,6 +36,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     CFMOTO_800MT("春风 800MT（实验）", StreamProfile.easyConn(1280, 720, 30, 3500000)),
     CFMOTO_675SRR("春风 675SRR（实验）", StreamProfile.easyConn(1280, 720, 30, 3500000)),
     CFMOTO_500SR("春风 500SR（实验）", StreamProfile.easyConn(800, 386, 25, 2500000)),
+    CFMOTO_450CLC("春风 450CL-C（实验）", StreamProfile.easyConn(544, 512, 30, 4000000, StreamProfile.Transport.CFMOTO_450CLC_TCP)),
     BENELLI_TRK("贝纳利 TRK 502/702/702X（实验）", StreamProfile.easyConn(1280, 720, 30, 3500000)),
     VOGE_DS800X("无极 DS800X（实验）", StreamProfile.easyConn(1280, 720, 30, 3500000)),
     VOGE_SR150C("无极 SR150C（实验）", StreamProfile.easyConn(480, 800, 30, 3500000)),
@@ -48,9 +49,11 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
 
     val isInstrument get() = profile != null
     val isShouqu get() = this == SHOUQU_43 || this == SHOUQU_FIVE || this == SHOUQU_FIVE_JPEG || this == SHOUQU_62
-    val usesNamedAp get() = isShouqu || name.startsWith("CFMOTO_") || name.startsWith("HONDA_") || this == ZONGSHEN_RT150E
+    // 450CL-C is identified by its fixed gateway instead, so it works without the location permission for the SSID.
+    val usesNamedAp get() = isShouqu || (name.startsWith("CFMOTO_") && this != CFMOTO_450CLC) || name.startsWith("HONDA_") || this == ZONGSHEN_RT150E
     val supportsAp get() = apGateway != null || usesNamedAp
     val apGateway get() = when (profile?.transport()) {
+        StreamProfile.Transport.CFMOTO_450CLC_TCP -> "192.168.49.1"
         StreamProfile.Transport.YUNMO_TCP -> "192.168.4.1"
         StreamProfile.Transport.KOVE_450RR_TCP, StreamProfile.Transport.KOVE_800X_EY_TCP -> "192.168.13.1"
         else -> null
@@ -71,7 +74,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         HONDA_NS125LA -> name?.startsWith("DIRECT-LA-", ignoreCase = true) == true
         HONDA_NWG150 -> name?.matches(Regex("(?i)(?:DIRECT-go-)?NWG150-[A-Za-z0-9]{6}")) == true
         ZONGSHEN_RT150E -> name?.startsWith("ZS_", ignoreCase = true) == true
-        CFMOTO_5, CFMOTO_62, CFMOTO_700MT, CFMOTO_800MT, CFMOTO_675SRR, CFMOTO_500SR ->
+        CFMOTO_5, CFMOTO_62, CFMOTO_700MT, CFMOTO_800MT, CFMOTO_675SRR, CFMOTO_500SR, CFMOTO_450CLC ->
             name?.matches(Regex("(?i)(?:DIRECT-)?CFMOTO[-_][A-Za-z0-9-]+")) == true
         BENELLI_TRK, VOGE_DS800X, VOGE_SR150C, ZONTES_368E, ZONTES_368G, ZONTES_703RR, QJ_SRT550, KOVE_450RR_HP -> false
         BROWSER -> false

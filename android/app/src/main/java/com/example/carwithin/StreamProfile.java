@@ -8,7 +8,7 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     public enum Scale { FIT, CROP, STRETCH }
     /** DIRECT sends the private RTP straight to UDP 5012 (five-inch / 4.3-inch). KCP wraps it in
      *  the ikcp conv=3 reliable layer the seven-inch meter requires on the same port. */
-    public enum Transport { DIRECT, KCP, TAILING_TCP, ZEEHO_TCP, YUNMO_TCP, KOVE_450RR_TCP, SHOUQU_JPEG_TCP, SHOUQU_SQ_TCP, ZEEHO_SE_PLUS_TCP, ZEEHO_AE2_TCP, KOVE_800X_EY_TCP, EASYCONN_TCP, NS150LA_TCP, NS150GX_TCP, NS125LA_TCP, RT150E_TCP }
+    public enum Transport { DIRECT, KCP, TAILING_TCP, ZEEHO_TCP, YUNMO_TCP, KOVE_450RR_TCP, SHOUQU_JPEG_TCP, SHOUQU_SQ_TCP, ZEEHO_SE_PLUS_TCP, ZEEHO_AE2_TCP, KOVE_800X_EY_TCP, EASYCONN_TCP, NS150LA_TCP, NS150GX_TCP, NS125LA_TCP, RT150E_TCP, CFMOTO_450CLC_TCP }
     public StreamProfile(int width,int height,int fps,int bitrate,int rotation,Scale scale) {
         this(width,height,fps,bitrate,rotation,scale,Codec.H264,80,Transport.DIRECT);
     }
@@ -49,7 +49,9 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     }
     boolean hondaWake(){return transport==Transport.NS150LA_TCP || transport==Transport.NS150GX_TCP;}
     boolean hondaTft(){return transport==Transport.NS125LA_TCP || transport==Transport.RT150E_TCP;}
-    boolean easyConn(){return transport==Transport.EASYCONN_TCP || hondaWake() || hondaTft();}
+    /** CFMOTO 450CL-C round dash: EasyConn/PXC with the reverse-channel init and 2 s keepalive verified on iOS. */
+    boolean cfmoto450CLC(){return transport==Transport.CFMOTO_450CLC_TCP;}
+    boolean easyConn(){return transport==Transport.EASYCONN_TCP || hondaWake() || hondaTft() || cfmoto450CLC();}
     String pxcPackage(String fallback) {
         return transport==Transport.RT150E_TCP ? "net.easyconn.carman.easyride" :
             hondaWake() || hondaTft() ? "com.sundirohonda.app" : fallback;

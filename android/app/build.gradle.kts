@@ -10,11 +10,12 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.xmz28.carwithin"
+        // Fork builds (CI) pass -Pcarwithin.applicationId so they install next to the official app.
+        applicationId = providers.gradleProperty("carwithin.applicationId").getOrElse("com.xmz28.carwithin")
         minSdk = 26
         targetSdk = 36
         versionCode = 5
-        versionName = "1.0.10"
+        versionName = "1.0.10" + providers.gradleProperty("carwithin.versionSuffix").getOrElse("")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

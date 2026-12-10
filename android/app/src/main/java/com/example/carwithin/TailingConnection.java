@@ -29,9 +29,13 @@ final class TailingConnection implements AutoCloseable {
     private volatile int mediaWidth,mediaHeight;
     int mediaWidth(){return mediaWidth;}
     int mediaHeight(){return mediaHeight;}
-    private String brand(){return profile.easyConn()?"EasyConn":zeeho()?"极核":"台铃";}
+    private String brand(){return profile.cfmoto450CLC()?"春风 450CL-C":profile.easyConn()?"EasyConn":zeeho()?"极核":"台铃";}
     private volatile boolean closed;
     private volatile Socket video;
+    /** Bumped when the 450CL-C reconnects TCP 10920; the next frame on the new socket must be an IDR. */
+    private volatile int videoGeneration;
+    private int sentGeneration=-1;
+    private volatile boolean keyframeRequested;
     private volatile IOException failure;
     private final android.content.Context context;
     private KeyPair keys;
@@ -100,7 +104,16 @@ final class TailingConnection implements AutoCloseable {
                 Socket s=track(server.accept());
                 if(!route.remote().equals(s.getInetAddress())){s.close();continue;}
                 s.setTcpNoDelay(true);s.setSoTimeout(10000);
-                if(port==10920){if(video!=null){s.close();continue;}video=s;videoArrived.countDown();}
+                if(port==10920){
+                    Socket previous=video;
+                    if(previous!=null && !profile.cfmoto450CLC()){s.close();continue;}
+                    // The 450CL-C reopens 10920 mid-session: switch to the new socket and force a keyframe.
+                    video=s;videoGeneration++;keyframeRequested=true;videoArrived.countDown();
+                    if(previous!=null){
+                        try{previous.close();}catch(IOException ignored){}
+                        listener.log(brand()+" 视频通道 TCP10920 已切换为新连接");
+                    }
+                }
                 else threads.execute(()->handle(s,port));
             }
         }catch(Exception e){fail(e);}
@@ -239,6 +252,10 @@ final class TailingConnection implements AutoCloseable {
                 case 0x10000,0x10690,0x70000000 -> { }
                 case 0x20000 -> {
                     sendControl(socket,command+1,request.id(),null);
+                    if (profile.cfmoto450CLC()) {
+                        startReverseChannel(socket);
+                        continue;
+                    }
                     if (profile.hondaTft()) {
                         synchronized (this) {
                             reverseControl=socket;
@@ -249,10 +266,10 @@ final class TailingConnection implements AutoCloseable {
                     continue;
                 }
                 case 0x10040,0x10430,0x103b0,0x104a0,0x10630 -> {
-                    if (!profile.hondaWake() && !profile.hondaTft()) continue;
+                    if (!profile.hondaWake() && !profile.hondaTft() && !profile.cfmoto450CLC()) continue;
                 }
                 case 0x10450 -> {
-                    if (!profile.hondaWake() && !profile.hondaTft()) continue;
+                    if (!profile.hondaWake() && !profile.hondaTft() && !profile.cfmoto450CLC()) continue;
                     long now=System.currentTimeMillis();
                     TimeZone zone=TimeZone.getDefault();
                     java.text.SimpleDateFormat date=new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm:ss:SSS", Locale.ROOT);
@@ -293,7 +310,8 @@ final class TailingConnection implements AutoCloseable {
                 }
                 default -> {
                     int high=command & 0xff000000;
-                    if ((!profile.hondaTft() && profile.transport()!=StreamProfile.Transport.NS150GX_TCP) ||
+                    // Unnamed even commands get an empty cmd+1 ack; replies (odd), 0x80/0x60 pushes and fixed exceptions do not.
+                    if ((!profile.hondaTft() && profile.transport()!=StreamProfile.Transport.NS150GX_TCP && !profile.cfmoto450CLC()) ||
                         (command & 1)!=0 || high==0x80000000 || high==0x60000000 ||
                         command==0x40010 || command==0x30020 || command==0x30030 ||
                         command==0x30040 || command==0x102b0) continue;
@@ -301,6 +319,31 @@ final class TailingConnection implements AutoCloseable {
             }
             sendControl(socket,command+1,request.id(),response);
         }
+    }
+
+    /**
+     * 450CL-C reverse (P2C) channel: after 0x00020000 send the initial display/control state, then a
+     * 0x70000000 keepalive every 2 s. Without it the dash's 7 s watchdog drops the stream.
+     */
+    private void startReverseChannel(Socket socket) throws Exception {
+        sendControl(socket,0x204c0,1,"{\"state\":0,\"msg\":\"\"}");
+        sendControl(socket,0x20020,2,display(2));
+        sendControl(socket,0x20030,3,display());
+        sendControl(socket,0x20050,4,null);
+        sendControl(socket,0x205a0,5,"{\"isMaskVisible\":false}");
+        sendControl(socket,0x20590,6,"{\"control\":1}");
+        reverseControl=socket;
+        threads.execute(()->{
+            try {
+                int identifier=7;
+                while(!closed && !socket.isClosed() && reverseControl==socket) {
+                    Thread.sleep(2000);
+                    if(!closed && reverseControl==socket) sendControl(socket,0x70000000,identifier++,null);
+                }
+            } catch(InterruptedException e){Thread.currentThread().interrupt();}
+            catch(IOException e){if(reverseControl==socket)fail(e);}
+        });
+        listener.log(brand()+" P2C 通道已就绪，已发送初始化状态并启动 2 秒心跳保活");
     }
 
     static byte[] easyConnCaptureReply(byte[] payload) throws IOException {
@@ -413,12 +456,25 @@ final class TailingConnection implements AutoCloseable {
             if (annexB.length < 5 || annexB.length > 8*1024*1024 || Avc.startLength(annexB,0)==0)
                 throw new IOException("EasyConn H.264 帧格式无效");
             if (Avc.startLength(annexB,0)==3) annexB=Avc.join(new byte[1],annexB);
-            var request=TailingProtocol.readAuxiliary(s.getInputStream());
-            if (request.command()!=114 || request.payload().length!=0)
-                throw new IOException("EasyConn 拉帧格式无效");
-            var out=s.getOutputStream();
-            out.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(annexB.length).array());
-            out.write(annexB);
+            int generation=videoGeneration;
+            if (profile.cfmoto450CLC() && generation!=sentGeneration && !Avc.hasNal(annexB,5)) {
+                // A fresh 10920 connection must start with an IDR; keep the pull pending until one arrives.
+                keyframeRequested=true;
+                return;
+            }
+            try {
+                var request=TailingProtocol.readAuxiliary(s.getInputStream());
+                if (request.command()!=114 || request.payload().length!=0)
+                    throw new IOException("EasyConn 拉帧格式无效");
+                var out=s.getOutputStream();
+                out.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(annexB.length).array());
+                out.write(annexB);
+            } catch (IOException error) {
+                // The old socket fails once the dash has replaced it; carry on with the new one.
+                if (profile.cfmoto450CLC() && !closed && video!=s) return;
+                throw error;
+            }
+            sentGeneration=generation;
             return;
         }
         if(!TailingProtocol.feedback(TailingProtocol.exact(s.getInputStream(),8)))
@@ -428,6 +484,12 @@ final class TailingConnection implements AutoCloseable {
         out.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(annexB.length).array());
         out.write(annexB);
         out.flush();
+    }
+    /** True once per video-channel switch, so the encoder can emit an IDR right away. */
+    boolean takeKeyframeRequest() {
+        if (!keyframeRequested) return false;
+        keyframeRequested=false;
+        return true;
     }
     void cancelVideoRead() {
         Socket socket=video;

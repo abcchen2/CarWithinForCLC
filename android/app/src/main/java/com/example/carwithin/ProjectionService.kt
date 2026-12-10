@@ -360,6 +360,9 @@ class ProjectionService : Service() {
         requireNotNull(model.profile).let { profile ->
             val saved = settings.getString("output_area_${model.name}", null)
             if (saved == null && model == InstrumentModel.KOVE_800X_HARD) OutputDisplayArea(bottom = 30)
+            // Round 450CL-C dial: keep the UI inside the circle, clear of the speed bar and gear/stand hints (same as iOS).
+            else if (saved == null && model == InstrumentModel.CFMOTO_450CLC)
+                OutputDisplayArea(left = 72, right = 72, top = 104, bottom = 120).bounded(profile.width(), profile.height())
             else OutputDisplayArea.decode(saved)
                 .bounded(profile.width(), profile.height())
         }

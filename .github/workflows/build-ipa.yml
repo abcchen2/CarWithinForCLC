@@ -182,10 +182,16 @@ jobs:
             exit 1
           fi
           cat > notes.md <<'NOTES'
-          春风 450CL-C 自编译版未签名 IPA，**不含 MFi 身份**，不能直接使用。
-          安装步骤见 [INSTALL.md](https://github.com/${{ github.repository }}/blob/main/INSTALL.md)（[English](https://github.com/${{ github.repository }}/blob/main/INSTALL.en.md)）：下载后在本机注入身份，再用 Sideloadly 签名安装。
+          春风 450CL-C 自编译版。
 
-          Unsigned IPA for the CFMOTO 450CL-C fork. **It does not contain the MFi identity** and won't work as-is. Follow INSTALL.en.md to inject the identity locally and sideload it.
+          - **iPhone**：`CarWithin-*-unsigned.ipa`，**不含 MFi 身份**，需按 [INSTALL.md](https://github.com/${{ github.repository }}/blob/main/INSTALL.md) 在本机注入身份后用 Sideloadly 签名安装。
+          - **Android**：`CarWithin-Android-*.apk`，直接安装（实验，显示的是手机 CarLife 画面，不是 CarPlay）。
+
+          **iPhone**: the unsigned IPA **does not contain the MFi identity**; follow [INSTALL.en.md](https://github.com/${{ github.repository }}/blob/main/INSTALL.en.md). **Android**: install the APK directly (experimental; mirrors CarLife, not CarPlay).
           NOTES
-          gh release create "$TAG" dist/*.ipa --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "CarWithin 450CL-C $TAG" --notes-file notes.md
+          # 两个工作流（IPA / APK）谁先跑完谁建 Release，另一个只追加文件
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "CarWithin 450CL-C $TAG" --notes-file notes.md || true
+          fi
+          gh release upload "$TAG" dist/*.ipa --repo "$GITHUB_REPOSITORY" --clobber
