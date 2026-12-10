@@ -1,5 +1,7 @@
 # CarWithin 450CL-C 自编译 + 签名安装包
 
+> 第一次装、想按步骤一路照做的，先看 [INSTALL.md](INSTALL.md)（[English](INSTALL.en.md)）。本文是技术细节。
+
 本目录是 `shengetui/CarWithin`（基于 1.0.8，已含春风 450CL-C 档位）的本地副本，额外加了三样东西：
 
 | 文件 | 作用 |
