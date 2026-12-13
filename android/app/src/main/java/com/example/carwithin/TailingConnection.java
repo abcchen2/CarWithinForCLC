@@ -66,8 +66,15 @@ final class TailingConnection implements AutoCloseable {
                 break;
             } catch (IOException error) {
                 if (profile.hondaWake() && identified.getCount()==0) break;
-                if (!profile.easyConn() || attempt==4 || closed) throw error;
-                Thread.sleep(1200);
+                // 450CL-C 刚进「手机互联」或上次会话异常结束后，10930 可能要过几秒才重新监听：多试几次。
+                int attempts=profile.cfmoto450CLC()?8:4;
+                if (profile.cfmoto450CLC()) listener.log(brand()+" 探测仪表 "+route.remote().getHostAddress()+":10930 第 "+attempt+" 次失败："+error.getMessage());
+                if (!profile.easyConn() || attempt==attempts || closed) {
+                    if (profile.cfmoto450CLC() && attempt==attempts)
+                        throw new IOException(brand()+" 连续 "+attempts+" 次探测仪表失败。请让仪表退出再重新进入「手机互联」页面，并确认春风官方 App 已彻底退出",error);
+                    throw error;
+                }
+                Thread.sleep(profile.cfmoto450CLC()?1500:1200);
             }
         }
         long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);
