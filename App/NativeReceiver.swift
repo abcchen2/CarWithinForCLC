@@ -53,6 +53,12 @@ final class NativeReceiver {
     private var displaySize: (width: Int, height: Int)?
     private var nightMode: Bool?
     private var generation = UUID()
+    /// Siri 导航等会让音频路由在 A2DP/HFP 间切换，系统随之把仍在监听的 NWListener 判为
+    /// DefunctConnection(-65569)。这是可恢复的接口抖动：只重建监听器，不 fail() 整个会话
+    /// （那会连带停掉仪表投屏）。思路来自 JackyLee171223/CarWithin 的 862c550。
+    private var listenerRebuilds = 0
+    private var lastListenerPort: UInt16?
+    private static let maxListenerRebuilds = 12
     private var usesKoveVideoLifecycle = false
     private var airPlayIdentity: AirPlayCredentials?
     private let videoOutput = VideoOutputServer()
@@ -170,6 +176,8 @@ final class NativeReceiver {
         queue.async { [weak self] in
             guard let self else { return }
             self.stopOnQueue()
+            self.listenerRebuilds = 0
+            self.lastListenerPort = nil
             self.usesKoveVideoLifecycle = configuration.motorcycleProfile?.transport == .kove450RRH264
             self.videoOutput.onLog = { [weak self] in self?.log($0) }
             self.videoOutput.onAirPlayReady = { [weak self] id in
@@ -427,6 +435,14 @@ final class NativeReceiver {
                 switch state {
                 case .ready:
                     guard let actualPort = candidate.port?.rawValue else { self.fail(CWL("监听器未获得端口")); return }
+                    let rebuilt = self.listenerRebuilds > 0
+                    self.listenerRebuilds = 0
+                    if rebuilt && actualPort == self.lastListenerPort {
+                        // 同端口重建：已建立的 CarPlay 连接不受监听器影响，不要再触发 onReady 重启本机 CarPlay。
+                        self.log("原生 RTSP 监听器已在端口 \(actualPort) 原地重建，CarPlay 与投屏保持")
+                        return
+                    }
+                    self.lastListenerPort = actualPort
                     self.log(CWL("原生 RTSP 监听器已在端口 {1} 就绪", [String(describing: actualPort)]))
                     let advertiseDiscovery = self.airPlayIdentity != nil
                     DispatchQueue.main.async { [weak self] in
@@ -446,6 +462,11 @@ final class NativeReceiver {
                         self.log(CWL("端口 {1} 已被占用，正在申请可用端口", [String(describing: port!)]))
                         candidate.cancel(); self.listener = nil
                         self.listen(configuration: configuration, identity: identity, port: nil, onReady: onReady)
+                    } else if Self.isRouteChangeDefunct(error) {
+                        let reuse = candidate.port?.rawValue ?? self.lastListenerPort ?? port
+                        candidate.cancel(); self.listener = nil
+                        self.rebuildListenerAfterRouteChange(configuration: configuration, identity: identity,
+                                                             port: reuse, onReady: onReady)
                     } else { self.fail(CWL("监听器失败：{1}", [String(describing: error.localizedDescription)])) }
                 default: break
                 }
@@ -481,6 +502,30 @@ final class NativeReceiver {
             } else { fail(CWL("无法创建监听器：{1}", [String(describing: error.localizedDescription)])) }
         } catch { fail(CWL("无法创建监听器：{1}", [String(describing: error)])) }
     }
+    /// DNSServiceErr_DefunctConnection：音频路由切换后监听器失效，可原地重建。
+    private static func isRouteChangeDefunct(_ error: NWError) -> Bool {
+        if case .dns(let code) = error, code == -65569 { return true }
+        return String(describing: error).contains("DefunctConnection")
+    }
+
+    /// 只重建监听器本身，不触碰投屏链路；退避重试并限次，持续失败才回到 fail()。
+    private func rebuildListenerAfterRouteChange(configuration: ReceiverConfiguration, identity: AccessoryIdentity,
+                                                 port: UInt16?, onReady: ((UInt16) -> Void)?) {
+        listenerRebuilds += 1
+        guard listenerRebuilds <= Self.maxListenerRebuilds else {
+            fail("音频路由切换后监听器连续重建 \(listenerRebuilds - 1) 次仍失败")
+            return
+        }
+        let attempt = listenerRebuilds
+        let generation = self.generation
+        log("音频路由切换导致监听器失效，正在原地重建（第 \(attempt) 次），投屏链路保持")
+        queue.asyncAfter(deadline: .now() + min(0.25 * Double(attempt), 2.0)) { [weak self] in
+            // 期间若 stop()/start() 换了 generation，说明会话已结束，放弃重建。
+            guard let self, self.generation == generation else { return }
+            self.listen(configuration: configuration, identity: identity, port: port, onReady: onReady)
+        }
+    }
+
     private func expireInstrumentRecovery(_ instrument: ReconnectingInstrument, run: UUID) {
         queue.async { [weak self] in
             guard let self, self.generation == run else { return }
